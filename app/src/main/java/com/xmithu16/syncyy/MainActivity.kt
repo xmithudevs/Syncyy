@@ -1,0 +1,323 @@
+package com.xmithu16.syncyy
+
+import android.content.Intent
+import android.os.Bundle
+import android.view.KeyEvent
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import com.xmithu16.syncyy.data.model.WordPointer
+import com.xmithu16.syncyy.ui.SyncyyDestination
+import com.xmithu16.syncyy.ui.SyncyyViewModel
+import com.xmithu16.syncyy.ui.components.AboutAndSettingsSheet
+import com.xmithu16.syncyy.ui.components.DynamicDock
+import com.xmithu16.syncyy.ui.components.LyricsImportSheet
+import com.xmithu16.syncyy.ui.components.WordEditSheet
+import com.xmithu16.syncyy.ui.screens.ExportScreen
+import com.xmithu16.syncyy.ui.screens.KaraokePreviewScreen
+import com.xmithu16.syncyy.ui.screens.StudioScreen
+import com.xmithu16.syncyy.ui.theme.SyncyyTheme
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.haze
+import kotlinx.coroutines.launch
+
+class MainActivity : ComponentActivity() {
+
+    private val viewModel: SyncyyViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        setContent {
+            SyncyyTheme {
+                val state by viewModel.uiState.collectAsState()
+                val snackbarHostState = remember { SnackbarHostState() }
+                val hazeState = remember { HazeState() }
+                val scope = rememberCoroutineScope()
+
+                var showLyricsSheet by remember { mutableStateOf(false) }
+                var editingPointer by remember { mutableStateOf<WordPointer?>(null) }
+                var showAboutSheet by remember { mutableStateOf(false) }
+
+                // SAF Launchers
+                val audioPicker = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.OpenDocument()
+                ) { uri ->
+                    uri?.let { viewModel.loadAudioUri(it) }
+                }
+
+                val lrcPicker = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.OpenDocument()
+                ) { uri ->
+                    uri?.let { viewModel.importLrcUri(it) }
+                }
+
+                val jsonLoadPicker = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.OpenDocument()
+                ) { uri ->
+                    uri?.let { viewModel.importProjectJson(it) }
+                }
+
+                val jsonSaveCreator = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.CreateDocument("application/json")
+                ) { uri ->
+                    uri?.let { viewModel.exportProjectJson(it) }
+                }
+
+                val ttmlSaveCreator = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.CreateDocument("application/ttml+xml")
+                ) { uri ->
+                    uri?.let { viewModel.exportTtml(it) }
+                }
+
+                LaunchedEffect(Unit) {
+                    viewModel.snackbarEvents.collect { msg ->
+                        snackbarHostState.showSnackbar(msg)
+                    }
+                }
+
+                val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f)
+                val cycleSpeed = {
+                    val curIdx = speeds.indexOfFirst { kotlin.math.abs(it - state.player.playbackSpeed) < 0.05f }
+                    val next = speeds[(curIdx + 1) % speeds.size]
+                    viewModel.setPlaybackSpeed(next)
+                }
+
+                val launchAudioPicker = {
+                    audioPicker.launch(
+                        arrayOf(
+                            "audio/mpeg",
+                            "audio/wav",
+                            "audio/x-wav",
+                            "audio/flac",
+                            "audio/ogg",
+                            "audio/mp4",
+                            "audio/aac",
+                            "audio/*"
+                        )
+                    )
+                }
+
+                val shareTtml = {
+                    scope.launch {
+                        viewModel.prepareShareTtmlFile().onSuccess { file ->
+                            val shareUri = FileProvider.getUriForFile(
+                                this@MainActivity,
+                                "${packageName}.fileprovider",
+                                file
+                            )
+                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "application/ttml+xml"
+                                putExtra(Intent.EXTRA_STREAM, shareUri)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            startActivity(Intent.createChooser(sendIntent, "Share TTML Lyrics"))
+                        }.onFailure {
+                            snackbarHostState.showSnackbar("Unable to prepare TTML share file")
+                        }
+                    }
+                    Unit
+                }
+
+                Scaffold(
+                    snackbarHost = {
+                        SnackbarHost(
+                            hostState = snackbarHostState,
+                            modifier = Modifier.padding(bottom = 148.dp)
+                        )
+                    }
+                ) { _ ->
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        // Main content tagged as HazeSource for real-time frosted glass behind the dock
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .haze(state = hazeState)
+                        ) {
+                            Crossfade(
+                                targetState = state.destination,
+                                label = "MainDestination"
+                            ) { dest ->
+                                when (dest) {
+                                    SyncyyDestination.STUDIO -> StudioScreen(
+                                        state = state,
+                                        onPickAudio = launchAudioPicker,
+                                        onOpenLyricsSheet = { showLyricsSheet = true },
+                                        onSeek = { viewModel.seekTo(it) },
+                                        onCycleSpeed = cycleSpeed,
+                                        onToggleTimingMode = { viewModel.toggleTimingMode() },
+                                        onTapWord = { ptr -> viewModel.selectWord(ptr, seekIfStamped = true) },
+                                        onLongPressWord = { ptr -> editingPointer = ptr },
+                                        onOpenLineMenu = { lineIdx -> editingPointer = WordPointer(lineIdx, 0) },
+                                        onOpenAbout = { showAboutSheet = true }
+                                    )
+
+                                    SyncyyDestination.PREVIEW -> KaraokePreviewScreen(
+                                        state = state,
+                                        onSeek = { viewModel.seekTo(it) }
+                                    )
+
+                                    SyncyyDestination.EXPORT -> ExportScreen(
+                                        state = state,
+                                        onUpdateMetadata = { viewModel.updateMetadata(it) },
+                                        onToggleTimingMode = { viewModel.toggleTimingMode() },
+                                        onSaveProjectJson = {
+                                            val name = state.project.metadata.title.ifBlank { "syncyy_project" }
+                                            jsonSaveCreator.launch("$name.json")
+                                        },
+                                        onLoadProjectJson = {
+                                            jsonLoadPicker.launch(arrayOf("application/json", "*/*"))
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        // Floating Dynamic Adjusting Frosted Dock
+                        DynamicDock(
+                            hazeState = hazeState,
+                            destination = state.destination,
+                            hasLyrics = state.project.lines.isNotEmpty(),
+                            hasAudio = state.player.isLoaded,
+                            isPlaying = state.player.isPlaying,
+                            playbackSpeed = state.player.playbackSpeed,
+                            canUndo = state.canUndo,
+                            onSelectDestination = { viewModel.setDestination(it) },
+                            onStamp = { viewModel.stampCurrentWord() },
+                            onRestamp = { viewModel.restampSelectedWord() },
+                            onUndo = { viewModel.undo() },
+                            onTogglePlayPause = { viewModel.togglePlayPause() },
+                            onRestartPlayback = { viewModel.seekTo(0L) },
+                            onCycleSpeed = cycleSpeed,
+                            onImportAudio = launchAudioPicker,
+                            onOpenLyricsSheet = { showLyricsSheet = true },
+                            onSaveTtml = {
+                                val name = state.project.metadata.title.ifBlank { "syncyy_lyrics" }
+                                ttmlSaveCreator.launch("$name.ttml")
+                            },
+                            onShareTtml = shareTtml,
+                            modifier = Modifier.align(Alignment.BottomCenter)
+                        )
+                    }
+                }
+
+                if (showLyricsSheet) {
+                    LyricsImportSheet(
+                        onDismiss = { showLyricsSheet = false },
+                        onImportText = { viewModel.importLyricsText(it) },
+                        onPickLrcFile = {
+                            lrcPicker.launch(arrayOf("text/*", "application/octet-stream", "*/*"))
+                        }
+                    )
+                }
+
+                editingPointer?.let { ptr ->
+                    val line = state.project.lines.getOrNull(ptr.lineIndex)
+                    if (line != null) {
+                        WordEditSheet(
+                            pointer = ptr,
+                            line = line,
+                            onDismiss = { editingPointer = null },
+                            onUpdateWordText = { p, txt -> viewModel.updateWordText(p, txt) },
+                            onSplitWord = { p -> viewModel.splitWord(p) },
+                            onMergeWithNext = { p -> viewModel.mergeWordWithNext(p) },
+                            onAddWordAfter = { p, txt -> viewModel.addWordAfter(p, txt) },
+                            onMoveWord = { p, delta -> viewModel.moveWord(p, delta) },
+                            onClearTiming = { p -> viewModel.clearWordTiming(p) },
+                            onDeleteWord = { p -> viewModel.deleteWord(p) },
+                            onSetLineRole = { idx, role -> viewModel.setLineRole(idx, role) },
+                            onAddInstrumentalAfter = { idx -> viewModel.addInstrumentalAfter(idx) },
+                            onDeleteLine = { idx -> viewModel.deleteLine(idx) }
+                        )
+                    } else {
+                        editingPointer = null
+                    }
+                }
+
+                if (showAboutSheet) {
+                    AboutAndSettingsSheet(
+                        volumeKeysEnabled = state.preferences.volumeKeysEnabled,
+                        onToggleVolumeKeys = { viewModel.setVolumeKeysEnabled(it) },
+                        onDismiss = { showAboutSheet = false }
+                    )
+                }
+            }
+        }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            val state = viewModel.uiState.value
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_SPACE -> {
+                    if (state.player.isLoaded) {
+                        viewModel.togglePlayPause()
+                        return true
+                    }
+                }
+                KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                    if (state.destination == SyncyyDestination.STUDIO && state.project.lines.isNotEmpty()) {
+                        viewModel.stampCurrentWord()
+                        return true
+                    }
+                }
+                KeyEvent.KEYCODE_DEL -> {
+                    if (state.destination == SyncyyDestination.STUDIO && state.canUndo) {
+                        viewModel.undo()
+                        return true
+                    }
+                }
+                KeyEvent.KEYCODE_DPAD_LEFT -> {
+                    if (state.destination == SyncyyDestination.STUDIO && state.project.lines.isNotEmpty()) {
+                        viewModel.moveSelection(-1)
+                        return true
+                    }
+                }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    if (state.destination == SyncyyDestination.STUDIO && state.project.lines.isNotEmpty()) {
+                        viewModel.moveSelection(1)
+                        return true
+                    }
+                }
+                KeyEvent.KEYCODE_VOLUME_DOWN -> {
+                    if (state.preferences.volumeKeysEnabled &&
+                        state.destination == SyncyyDestination.STUDIO &&
+                        state.project.lines.isNotEmpty()
+                    ) {
+                        viewModel.stampCurrentWord()
+                        return true
+                    }
+                }
+                KeyEvent.KEYCODE_VOLUME_UP -> {
+                    if (state.preferences.volumeKeysEnabled && state.player.isLoaded) {
+                        viewModel.togglePlayPause()
+                        return true
+                    }
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+}

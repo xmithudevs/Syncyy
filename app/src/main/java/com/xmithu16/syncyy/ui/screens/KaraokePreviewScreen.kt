@@ -1,0 +1,237 @@
+package com.xmithu16.syncyy.ui.screens
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.xmithu16.syncyy.data.model.LineRole
+import com.xmithu16.syncyy.domain.TtmlExporter
+import com.xmithu16.syncyy.ui.SyncyyUiState
+import com.xmithu16.syncyy.ui.theme.TabularMonoStyle
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun KaraokePreviewScreen(
+    state: SyncyyUiState,
+    onSeek: (Long) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val listState = rememberLazyListState()
+    val lines = state.project.lines
+    val pos = state.player.positionMs
+
+    LaunchedEffect(state.activePlaybackLineId) {
+        val activeId = state.activePlaybackLineId ?: return@LaunchedEffect
+        val idx = lines.indexOfFirst { it.id == activeId }
+        if (idx >= 0) {
+            listState.animateScrollToItem(
+                index = (idx - 1).coerceAtLeast(0)
+            )
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                        MaterialTheme.colorScheme.background,
+                        MaterialTheme.colorScheme.secondary.copy(alpha = 0.10f)
+                    )
+                )
+            )
+            .statusBarsPadding()
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Minimalist Karaoke Header
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = state.project.metadata.title.ifBlank { "Karaoke Preview" },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "${state.project.timingMode.name.lowercase().replaceFirstChar { it.uppercase() }} anti-jump flow",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Text(
+                    text = TtmlExporter.formatDisplayTime(pos),
+                    style = TabularMonoStyle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            if (lines.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(bottom = 160.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Add & stamp lyrics in Studio to preview",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    contentPadding = PaddingValues(
+                        start = 22.dp,
+                        end = 22.dp,
+                        top = 24.dp,
+                        bottom = 200.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(22.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    itemsIndexed(
+                        items = lines,
+                        key = { _, line -> line.id }
+                    ) { _, line ->
+                        val lineTiming = state.balancedTimings[line.id]
+                        val isActiveLine = line.id == state.activePlaybackLineId
+                        val isPastLine = lineTiming != null && pos > lineTiming.endMs
+
+                        val lineScale by animateFloatAsState(
+                            targetValue = if (isActiveLine) 1.03f else 0.97f,
+                            animationSpec = spring(dampingRatio = 0.8f, stiffness = 320f),
+                            label = "KaraokeLineScale"
+                        )
+                        val lineAlpha by animateFloatAsState(
+                            targetValue = when {
+                                isActiveLine -> 1f
+                                isPastLine -> 0.34f
+                                else -> 0.46f
+                            },
+                            label = "KaraokeLineAlpha"
+                        )
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .graphicsLayer {
+                                    scaleX = lineScale
+                                    scaleY = lineScale
+                                    alpha = lineAlpha
+                                }
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable(enabled = lineTiming != null) {
+                                    lineTiming?.let { onSeek(it.beginMs) }
+                                }
+                                .padding(vertical = 4.dp)
+                        ) {
+                            if (line.isInstrumental) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.MusicNote,
+                                        contentDescription = null,
+                                        tint = if (isActiveLine) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Text(
+                                        text = "• • •",
+                                        fontSize = 22.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isActiveLine) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            } else {
+                                val fontSize = if (line.role == LineRole.BACKING) 20.sp else 27.sp
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    line.words.forEach { word ->
+                                        val wt = lineTiming?.words?.get(word.id)
+                                        val wordProgress = when {
+                                            wt == null -> 0f
+                                            pos < wt.beginMs -> 0f
+                                            pos >= wt.endMs -> 1f
+                                            else -> {
+                                                val span = (wt.endMs - wt.beginMs).coerceAtLeast(1L)
+                                                ((pos - wt.beginMs).toFloat() / span.toFloat()).coerceIn(0f, 1f)
+                                            }
+                                        }
+                                        val isWordActive = wt != null && pos in wt.beginMs..wt.endMs
+                                        val wordColor = when {
+                                            isWordActive -> MaterialTheme.colorScheme.primary
+                                            wordProgress >= 1f && isActiveLine -> Color.White
+                                            isActiveLine -> Color.White.copy(alpha = 0.52f)
+                                            else -> MaterialTheme.colorScheme.onSurface
+                                        }
+                                        val wordLift by animateFloatAsState(
+                                            targetValue = if (isWordActive) -2.5f else 0f,
+                                            label = "WordLift"
+                                        )
+
+                                        Text(
+                                            text = word.text,
+                                            fontSize = fontSize,
+                                            lineHeight = fontSize * 1.25f,
+                                            fontWeight = FontWeight.Bold,
+                                            color = wordColor,
+                                            modifier = Modifier.graphicsLayer {
+                                                translationY = wordLift
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

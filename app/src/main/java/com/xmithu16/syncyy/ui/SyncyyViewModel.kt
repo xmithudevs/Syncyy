@@ -1,0 +1,652 @@
+package com.xmithu16.syncyy.ui
+
+import android.app.Application
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.xmithu16.syncyy.data.model.BalancedLineTiming
+import com.xmithu16.syncyy.data.model.LineRole
+import com.xmithu16.syncyy.data.model.LyricLine
+import com.xmithu16.syncyy.data.model.LyricProject
+import com.xmithu16.syncyy.data.model.LyricWord
+import com.xmithu16.syncyy.data.model.ProjectMetadata
+import com.xmithu16.syncyy.data.model.TimingMode
+import com.xmithu16.syncyy.data.model.WordPointer
+import com.xmithu16.syncyy.data.persistence.ProjectRepository
+import com.xmithu16.syncyy.data.persistence.SyncyyPreferences
+import com.xmithu16.syncyy.domain.LyricsParser
+import com.xmithu16.syncyy.domain.TimingBalancer
+import com.xmithu16.syncyy.domain.TtmlExporter
+import com.xmithu16.syncyy.domain.WaveformExtractor
+import com.xmithu16.syncyy.player.AudioPlayerState
+import com.xmithu16.syncyy.player.SyncyyAudioPlayer
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.io.File
+
+enum class SyncyyDestination {
+    STUDIO,
+    PREVIEW,
+    EXPORT
+}
+
+data class SyncyyUiState(
+    val project: LyricProject = LyricProject(),
+    val player: AudioPlayerState = AudioPlayerState(),
+    val balancedTimings: Map<String, BalancedLineTiming> = emptyMap(),
+    val waveform: List<Float> = emptyList(),
+    val destination: SyncyyDestination = SyncyyDestination.STUDIO,
+    val selectedPointer: WordPointer? = null,
+    val activePlaybackWordId: String? = null,
+    val activePlaybackLineId: String? = null,
+    val canUndo: Boolean = false,
+    val ttmlPreview: String = "",
+    val preferences: SyncyyPreferences = SyncyyPreferences(),
+    val stampedCount: Int = 0,
+    val totalWordCount: Int = 0
+)
+
+class SyncyyViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val repo = ProjectRepository(application)
+    private val audioPlayer = SyncyyAudioPlayer(application, viewModelScope)
+
+    private val _project = MutableStateFlow(LyricProject())
+    private val _waveform = MutableStateFlow<List<Float>>(emptyList())
+    private val _destination = MutableStateFlow(SyncyyDestination.STUDIO)
+    private val _selectedPointer = MutableStateFlow<WordPointer?>(null)
+    private val _undoStack = MutableStateFlow<List<List<LyricLine>>>(emptyList())
+
+    private val _snackbarEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val snackbarEvents: SharedFlow<String> = _snackbarEvents.asSharedFlow()
+
+    private var autoSaveJob: Job? = null
+
+    val uiState: StateFlow<SyncyyUiState> = combine(
+        _project,
+        audioPlayer.state,
+        _waveform,
+        _destination,
+        _selectedPointer,
+        _undoStack,
+        repo.preferencesFlow
+    ) { values ->
+        val project = values[0] as LyricProject
+        val player = values[1] as AudioPlayerState
+        val waveform = values[2] as List<Float>
+        val destination = values[3] as SyncyyDestination
+        val selected = values[4] as WordPointer?
+        @Suppress("UNCHECKED_CAST")
+        val undoStack = values[5] as List<List<LyricLine>>
+        val prefs = values[6] as SyncyyPreferences
+
+        val effectiveDuration = if (player.durationMs > 0L) player.durationMs else project.audioDurationMs
+        val updatedProject = if (effectiveDuration != project.audioDurationMs && effectiveDuration > 0L) {
+            project.copy(audioDurationMs = effectiveDuration)
+        } else {
+            project
+        }
+
+        val balanced = TimingBalancer.balance(
+            lines = updatedProject.lines,
+            mode = updatedProject.timingMode,
+            audioDurationMs = effectiveDuration
+        )
+
+        var activeLineId: String? = null
+        var activeWordId: String? = null
+        val pos = player.positionMs
+
+        if (player.isLoaded) {
+            for ((lineId, lineTiming) in balanced) {
+                if (pos in lineTiming.beginMs..lineTiming.endMs) {
+                    activeLineId = lineId
+                    for ((wordId, wordTiming) in lineTiming.words) {
+                        if (pos in wordTiming.beginMs..wordTiming.endMs) {
+                            activeWordId = wordId
+                            break
+                        }
+                    }
+                    break
+                }
+            }
+        }
+
+        var stamped = 0
+        var total = 0
+        updatedProject.lines.forEach { line ->
+            if (!line.isInstrumental) {
+                line.words.forEach { w ->
+                    total++
+                    if (w.isStamped) stamped++
+                }
+            }
+        }
+
+        val ttml = if (destination == SyncyyDestination.EXPORT) {
+            TtmlExporter.export(updatedProject)
+        } else {
+            ""
+        }
+
+        SyncyyUiState(
+            project = updatedProject,
+            player = player,
+            balancedTimings = balanced,
+            waveform = waveform,
+            destination = destination,
+            selectedPointer = selected,
+            activePlaybackWordId = activeWordId,
+            activePlaybackLineId = activeLineId,
+            canUndo = undoStack.isNotEmpty(),
+            ttmlPreview = ttml,
+            preferences = prefs,
+            stampedCount = stamped,
+            totalWordCount = total
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = SyncyyUiState()
+    )
+
+    init {
+        viewModelScope.launch {
+            val saved = repo.loadDraft()
+            if (saved != null) {
+                _project.value = saved
+                _selectedPointer.value = findFirstSelectableWord(saved.lines)
+                saved.audioUri?.let { uriStr ->
+                    runCatching {
+                        val uri = Uri.parse(uriStr)
+                        audioPlayer.loadUri(uri)
+                        _waveform.value = WaveformExtractor.extract(getApplication(), uri)
+                    }
+                }
+            }
+        }
+    }
+
+    fun setDestination(dest: SyncyyDestination) {
+        _destination.value = dest
+    }
+
+    fun loadAudioUri(uri: Uri) {
+        val ctx = getApplication<Application>()
+        runCatching {
+            ctx.contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        }
+        val fileName = resolveFileName(uri) ?: "Audio Track"
+        val cleanTitle = fileName.substringBeforeLast('.')
+
+        audioPlayer.loadUri(uri)
+        updateProject { current ->
+            val updatedMeta = if (current.metadata.title == "Untitled Track" || current.metadata.title.isBlank()) {
+                current.metadata.copy(title = cleanTitle)
+            } else {
+                current.metadata
+            }
+            current.copy(
+                audioUri = uri.toString(),
+                audioFileName = fileName,
+                metadata = updatedMeta
+            )
+        }
+
+        viewModelScope.launch {
+            _waveform.value = WaveformExtractor.extract(ctx, uri)
+        }
+        _snackbarEvents.tryEmit("Loaded audio: $fileName")
+    }
+
+    fun importLyricsText(rawText: String) {
+        val result = LyricsParser.parse(rawText)
+        if (result.lines.isEmpty()) {
+            _snackbarEvents.tryEmit("No lyric lines found")
+            return
+        }
+        pushUndo()
+        updateProject { current ->
+            val meta = current.metadata.copy(
+                title = result.detectedTitle ?: current.metadata.title,
+                artist = result.detectedArtist ?: current.metadata.artist
+            )
+            current.copy(lines = result.lines, metadata = meta)
+        }
+        _selectedPointer.value = findFirstSelectableWord(result.lines)
+
+        if (result.strippedTimestamps) {
+            _snackbarEvents.tryEmit("Existing timestamps stripped — starting fresh")
+        } else {
+            _snackbarEvents.tryEmit("Imported ${result.lines.size} lines")
+        }
+    }
+
+    fun importLrcUri(uri: Uri) {
+        viewModelScope.launch {
+            repo.readTextFromUri(uri).onSuccess { content ->
+                importLyricsText(content)
+            }.onFailure {
+                _snackbarEvents.tryEmit("Could not read lyrics file")
+            }
+        }
+    }
+
+    fun togglePlayPause() = audioPlayer.togglePlayPause()
+
+    fun seekTo(ms: Long) = audioPlayer.seekTo(ms)
+
+    fun setPlaybackSpeed(speed: Float) = audioPlayer.setSpeed(speed)
+
+    fun selectWord(pointer: WordPointer, seekIfStamped: Boolean = true) {
+        _selectedPointer.value = pointer
+        if (seekIfStamped) {
+            val line = _project.value.lines.getOrNull(pointer.lineIndex) ?: return
+            val balancedLine = uiState.value.balancedTimings[line.id]
+            val word = line.words.getOrNull(pointer.wordIndex)
+            val targetMs = if (line.isInstrumental) {
+                line.instrumentalBeginMs
+            } else {
+                word?.let { balancedLine?.words?.get(it.id)?.beginMs ?: it.beginMs }
+            }
+            if (targetMs != null) {
+                audioPlayer.seekTo(targetMs)
+            }
+        }
+    }
+
+    fun moveSelection(delta: Int) {
+        val lines = _project.value.lines
+        if (lines.isEmpty()) return
+        val flat = buildFlatPointers(lines)
+        if (flat.isEmpty()) return
+        val cur = _selectedPointer.value
+        val curIdx = if (cur != null) flat.indexOf(cur) else -1
+        val nextIdx = if (curIdx < 0) 0 else (curIdx + delta).coerceIn(0, flat.lastIndex)
+        _selectedPointer.value = flat[nextIdx]
+    }
+
+    /**
+     * Stamps the currently selected word (or instrumental break) at the current playback position
+     * and advances selection to the next word.
+     */
+    fun stampCurrentWord(): Boolean {
+        val lines = _project.value.lines
+        if (lines.isEmpty()) return false
+        val pointer = _selectedPointer.value ?: findFirstSelectableWord(lines) ?: return false
+        val nowMs = audioPlayer.currentPositionMs()
+
+        pushUndo()
+        val updated = lines.toMutableList()
+        val line = updated.getOrNull(pointer.lineIndex) ?: return false
+
+        if (line.isInstrumental) {
+            updated[pointer.lineIndex] = line.copy(
+                instrumentalBeginMs = nowMs,
+                instrumentalEndMs = nowMs + TimingBalancer.DEFAULT_INSTRUMENTAL_DURATION_MS
+            )
+        } else {
+            val words = line.words.toMutableList()
+            val word = words.getOrNull(pointer.wordIndex) ?: return false
+            words[pointer.wordIndex] = word.copy(beginMs = nowMs, endMs = null)
+            updated[pointer.lineIndex] = line.copy(words = words)
+        }
+
+        // Also close previous word's endMs if it was stamped right before this one
+        val flat = buildFlatPointers(updated)
+        val curFlatIdx = flat.indexOf(pointer)
+        if (curFlatIdx > 0) {
+            val prevPtr = flat[curFlatIdx - 1]
+            val prevLine = updated[prevPtr.lineIndex]
+            if (!prevLine.isInstrumental && prevPtr.lineIndex == pointer.lineIndex) {
+                val prevWords = prevLine.words.toMutableList()
+                val prevWord = prevWords[prevPtr.wordIndex]
+                if (prevWord.beginMs != null && prevWord.endMs == null && nowMs > prevWord.beginMs) {
+                    prevWords[prevPtr.wordIndex] = prevWord.copy(endMs = nowMs)
+                    updated[prevPtr.lineIndex] = prevLine.copy(words = prevWords)
+                }
+            }
+        }
+
+        updateProject { it.copy(lines = updated) }
+
+        // Advance pointer to next word
+        if (curFlatIdx >= 0 && curFlatIdx + 1 < flat.size) {
+            _selectedPointer.value = flat[curFlatIdx + 1]
+        }
+        return true
+    }
+
+    /**
+     * Re-stamps the currently selected word without advancing (useful for fine-tuning).
+     */
+    fun restampSelectedWord(): Boolean {
+        val lines = _project.value.lines
+        val pointer = _selectedPointer.value ?: return false
+        val nowMs = audioPlayer.currentPositionMs()
+        pushUndo()
+        val updated = lines.toMutableList()
+        val line = updated.getOrNull(pointer.lineIndex) ?: return false
+        if (line.isInstrumental) {
+            updated[pointer.lineIndex] = line.copy(instrumentalBeginMs = nowMs)
+        } else {
+            val words = line.words.toMutableList()
+            val w = words.getOrNull(pointer.wordIndex) ?: return false
+            words[pointer.wordIndex] = w.copy(beginMs = nowMs)
+            updated[pointer.lineIndex] = line.copy(words = words)
+        }
+        updateProject { it.copy(lines = updated) }
+        return true
+    }
+
+    fun undo() {
+        val stack = _undoStack.value
+        if (stack.isEmpty()) return
+        val previous = stack.last()
+        _undoStack.value = stack.dropLast(1)
+        updateProject { it.copy(lines = previous) }
+        val cur = _selectedPointer.value
+        if (cur != null) {
+            val line = previous.getOrNull(cur.lineIndex)
+            if (line == null || (!line.isInstrumental && cur.wordIndex >= line.words.size)) {
+                _selectedPointer.value = findFirstSelectableWord(previous)
+            }
+        }
+    }
+
+    fun toggleTimingMode() {
+        val next = if (_project.value.timingMode == TimingMode.BALANCED) {
+            TimingMode.STRICT
+        } else {
+            TimingMode.BALANCED
+        }
+        updateProject { it.copy(timingMode = next) }
+        viewModelScope.launch { repo.setDefaultTimingMode(next) }
+        _snackbarEvents.tryEmit(
+            if (next == TimingMode.BALANCED) "Anti-jump Balanced mode enabled"
+            else "Strict raw timing mode enabled"
+        )
+    }
+
+    fun setVolumeKeysEnabled(enabled: Boolean) {
+        viewModelScope.launch { repo.setVolumeKeysEnabled(enabled) }
+    }
+
+    // --- Inline Word & Line Editing ---
+
+    fun updateWordText(pointer: WordPointer, newText: String) {
+        val trimmed = newText.trim()
+        if (trimmed.isEmpty()) return
+        pushUndo()
+        modifyLine(pointer.lineIndex) { line ->
+            val words = line.words.toMutableList()
+            val w = words.getOrNull(pointer.wordIndex) ?: return@modifyLine line
+            words[pointer.wordIndex] = w.copy(text = trimmed)
+            line.copy(words = words)
+        }
+    }
+
+    fun splitWord(pointer: WordPointer) {
+        val line = _project.value.lines.getOrNull(pointer.lineIndex) ?: return
+        val word = line.words.getOrNull(pointer.wordIndex) ?: return
+        if (word.text.length < 2) return
+
+        val mid = word.text.length / 2
+        val left = word.text.substring(0, mid)
+        val right = word.text.substring(mid)
+        if (left.isBlank() || right.isBlank()) return
+
+        pushUndo()
+        modifyLine(pointer.lineIndex) { l ->
+            val words = l.words.toMutableList()
+            val first = word.copy(text = left)
+            val second = LyricWord(text = right)
+            words[pointer.wordIndex] = first
+            words.add(pointer.wordIndex + 1, second)
+            l.copy(words = words)
+        }
+    }
+
+    fun mergeWordWithNext(pointer: WordPointer) {
+        val line = _project.value.lines.getOrNull(pointer.lineIndex) ?: return
+        if (pointer.wordIndex >= line.words.lastIndex) return
+        val current = line.words[pointer.wordIndex]
+        val next = line.words[pointer.wordIndex + 1]
+
+        pushUndo()
+        modifyLine(pointer.lineIndex) { l ->
+            val words = l.words.toMutableList()
+            words[pointer.wordIndex] = current.copy(
+                text = "${current.text}${next.text}",
+                endMs = next.endMs ?: current.endMs
+            )
+            words.removeAt(pointer.wordIndex + 1)
+            l.copy(words = words)
+        }
+    }
+
+    fun deleteWord(pointer: WordPointer) {
+        val line = _project.value.lines.getOrNull(pointer.lineIndex) ?: return
+        if (line.words.size <= 1) {
+            deleteLine(pointer.lineIndex)
+            return
+        }
+        pushUndo()
+        modifyLine(pointer.lineIndex) { l ->
+            val words = l.words.toMutableList()
+            if (pointer.wordIndex in words.indices) {
+                words.removeAt(pointer.wordIndex)
+            }
+            l.copy(words = words)
+        }
+        _selectedPointer.value = pointer.copy(
+            wordIndex = pointer.wordIndex.coerceAtMost((line.words.size - 2).coerceAtLeast(0))
+        )
+    }
+
+    fun addWordAfter(pointer: WordPointer, text: String) {
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+        pushUndo()
+        modifyLine(pointer.lineIndex) { l ->
+            val words = l.words.toMutableList()
+            val insertIdx = (pointer.wordIndex + 1).coerceIn(0, words.size)
+            words.add(insertIdx, LyricWord(text = clean))
+            l.copy(words = words)
+        }
+    }
+
+    fun moveWord(pointer: WordPointer, delta: Int) {
+        val line = _project.value.lines.getOrNull(pointer.lineIndex) ?: return
+        val targetIdx = pointer.wordIndex + delta
+        if (targetIdx !in line.words.indices) return
+        pushUndo()
+        modifyLine(pointer.lineIndex) { l ->
+            val words = l.words.toMutableList()
+            val item = words.removeAt(pointer.wordIndex)
+            words.add(targetIdx, item)
+            l.copy(words = words)
+        }
+        _selectedPointer.value = pointer.copy(wordIndex = targetIdx)
+    }
+
+    fun clearWordTiming(pointer: WordPointer) {
+        pushUndo()
+        modifyLine(pointer.lineIndex) { l ->
+            if (l.isInstrumental) {
+                l.copy(instrumentalBeginMs = null, instrumentalEndMs = null)
+            } else {
+                val words = l.words.toMutableList()
+                val w = words.getOrNull(pointer.wordIndex) ?: return@modifyLine l
+                words[pointer.wordIndex] = w.copy(beginMs = null, endMs = null)
+                l.copy(words = words)
+            }
+        }
+    }
+
+    fun setLineRole(lineIndex: Int, role: LineRole) {
+        pushUndo()
+        modifyLine(lineIndex) { l ->
+            if (role == LineRole.INSTRUMENTAL && l.words.isEmpty()) {
+                l.copy(role = role, words = listOf(LyricWord(text = "Instrumental")))
+            } else {
+                l.copy(role = role)
+            }
+        }
+    }
+
+    fun deleteLine(lineIndex: Int) {
+        val lines = _project.value.lines
+        if (lineIndex !in lines.indices) return
+        pushUndo()
+        val updated = lines.toMutableList().apply { removeAt(lineIndex) }
+        updateProject { it.copy(lines = updated) }
+        _selectedPointer.value = findFirstSelectableWord(updated)
+    }
+
+    fun addInstrumentalAfter(lineIndex: Int) {
+        val lines = _project.value.lines
+        pushUndo()
+        val updated = lines.toMutableList()
+        val insertIdx = (lineIndex + 1).coerceIn(0, updated.size)
+        updated.add(
+            insertIdx,
+            LyricLine(
+                words = listOf(LyricWord(text = "Instrumental")),
+                role = LineRole.INSTRUMENTAL
+            )
+        )
+        updateProject { it.copy(lines = updated) }
+    }
+
+    fun updateMetadata(metadata: ProjectMetadata) {
+        updateProject { it.copy(metadata = metadata) }
+    }
+
+    // --- Save / Load / Export ---
+
+    fun exportProjectJson(uri: Uri) {
+        viewModelScope.launch {
+            repo.exportJsonToUri(uri, _project.value)
+                .onSuccess { _snackbarEvents.tryEmit("Project saved as JSON") }
+                .onFailure { _snackbarEvents.tryEmit("Failed to save JSON project") }
+        }
+    }
+
+    fun importProjectJson(uri: Uri) {
+        viewModelScope.launch {
+            repo.importJsonFromUri(uri)
+                .onSuccess { loaded ->
+                    _undoStack.value = emptyList()
+                    _project.value = loaded
+                    _selectedPointer.value = findFirstSelectableWord(loaded.lines)
+                    loaded.audioUri?.let { audioStr ->
+                        runCatching {
+                            val audioUri = Uri.parse(audioStr)
+                            audioPlayer.loadUri(audioUri)
+                            _waveform.value = WaveformExtractor.extract(getApplication(), audioUri)
+                        }
+                    }
+                    viewModelScope.launch { repo.saveDraft(loaded) }
+                    _snackbarEvents.tryEmit("Loaded project: ${loaded.metadata.title}")
+                }
+                .onFailure {
+                    _snackbarEvents.tryEmit("Invalid Syncyy JSON project file")
+                }
+        }
+    }
+
+    fun exportTtml(uri: Uri) {
+        viewModelScope.launch {
+            val ttml = TtmlExporter.export(_project.value)
+            repo.exportTextToUri(uri, ttml)
+                .onSuccess { _snackbarEvents.tryEmit("Exported TTML successfully") }
+                .onFailure { _snackbarEvents.tryEmit("Failed to export TTML") }
+        }
+    }
+
+    suspend fun prepareShareTtmlFile(): Result<File> {
+        val ttml = TtmlExporter.export(_project.value)
+        val base = _project.value.metadata.title.ifBlank { "syncyy_lyrics" }
+        return repo.writeShareCacheFile("$base.ttml", ttml)
+    }
+
+    private fun modifyLine(lineIndex: Int, transform: (LyricLine) -> LyricLine) {
+        val lines = _project.value.lines.toMutableList()
+        if (lineIndex !in lines.indices) return
+        lines[lineIndex] = transform(lines[lineIndex])
+        updateProject { it.copy(lines = lines) }
+    }
+
+    private fun pushUndo() {
+        val stack = _undoStack.value
+        val trimmed = if (stack.size >= 40) stack.drop(1) else stack
+        _undoStack.value = trimmed + listOf(_project.value.lines)
+    }
+
+    private fun updateProject(transform: (LyricProject) -> LyricProject) {
+        val next = transform(_project.value).copy(updatedAtEpochMs = System.currentTimeMillis())
+        _project.value = next
+        scheduleAutoSave(next)
+    }
+
+    private fun scheduleAutoSave(project: LyricProject) {
+        autoSaveJob?.cancel()
+        autoSaveJob = viewModelScope.launch {
+            delay(350L)
+            repo.saveDraft(project)
+        }
+    }
+
+    private fun findFirstSelectableWord(lines: List<LyricLine>): WordPointer? {
+        lines.forEachIndexed { lIdx, line ->
+            if (line.isInstrumental || line.words.isNotEmpty()) {
+                return WordPointer(lIdx, 0)
+            }
+        }
+        return null
+    }
+
+    private fun buildFlatPointers(lines: List<LyricLine>): List<WordPointer> {
+        val list = mutableListOf<WordPointer>()
+        lines.forEachIndexed { lIdx, line ->
+            if (line.isInstrumental) {
+                list.add(WordPointer(lIdx, 0))
+            } else {
+                line.words.indices.forEach { wIdx ->
+                    list.add(WordPointer(lIdx, wIdx))
+                }
+            }
+        }
+        return list
+    }
+
+    private fun resolveFileName(uri: Uri): String? {
+        val ctx = getApplication<Application>()
+        return runCatching {
+            ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }
+        }.getOrNull()
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        audioPlayer.release()
+    }
+}

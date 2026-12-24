@@ -1,0 +1,107 @@
+package com.xmithu16.syncyy
+
+import com.xmithu16.syncyy.data.model.LineRole
+import com.xmithu16.syncyy.data.model.LyricLine
+import com.xmithu16.syncyy.data.model.LyricProject
+import com.xmithu16.syncyy.data.model.LyricWord
+import com.xmithu16.syncyy.data.model.ProjectMetadata
+import com.xmithu16.syncyy.data.model.TimingMode
+import com.xmithu16.syncyy.domain.LyricsParser
+import com.xmithu16.syncyy.domain.TimingBalancer
+import com.xmithu16.syncyy.domain.TtmlExporter
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SyncyyDomainTests {
+
+    @Test
+    fun `parser strips lrc timestamps, extracts metadata, preserves instrumental, and detects backing`() {
+        val raw = """
+            [ti:Midnight Echo]
+            [ar:Nova]
+            [00:12.34]Hello <00:12.80>world
+            [00:15.00][Instrumental]
+            [00:22.10](ooh yeah)
+        """.trimIndent()
+
+        val result = LyricsParser.parse(raw)
+        assertTrue(result.strippedTimestamps)
+        assertEquals("Midnight Echo", result.detectedTitle)
+        assertEquals("Nova", result.detectedArtist)
+        assertEquals(3, result.lines.size)
+
+        assertEquals(listOf("Hello", "world"), result.lines[0].words.map { it.text })
+        assertEquals(LineRole.MAIN, result.lines[0].role)
+
+        assertEquals(LineRole.INSTRUMENTAL, result.lines[1].role)
+
+        assertEquals(LineRole.BACKING, result.lines[2].role)
+        assertEquals(listOf("ooh", "yeah"), result.lines[2].words.map { it.text })
+    }
+
+    @Test
+    fun `parser reports strippedTimestamps false for plain lyrics`() {
+        val result = LyricsParser.parse("First line here\nSecond line")
+        assertFalse(result.strippedTimestamps)
+        assertEquals(2, result.lines.size)
+        assertEquals(3, result.lines[0].words.size)
+    }
+
+    @Test
+    fun `timing balancer clamps overlaps, enforces min duration, and smooths tiny gaps`() {
+        val w1 = LyricWord(id = "w1", text = "One", beginMs = 1000L, endMs = 1050L) // < 120ms min
+        val w2 = LyricWord(id = "w2", text = "Two", beginMs = 1150L, endMs = 1400L)
+        val w3 = LyricWord(id = "w3", text = "Three", beginMs = 1440L, endMs = null) // 40ms gap from w2 (<85ms)
+        val line = LyricLine(id = "l1", words = listOf(w1, w2, w3))
+
+        val balanced = TimingBalancer.balance(
+            lines = listOf(line),
+            mode = TimingMode.BALANCED,
+            audioDurationMs = 5000L
+        )
+
+        val lTiming = balanced["l1"]!!
+        val bw1 = lTiming.words["w1"]!!
+        val bw2 = lTiming.words["w2"]!!
+        val bw3 = lTiming.words["w3"]!!
+
+        assertTrue(bw1.endMs - bw1.beginMs >= TimingBalancer.MIN_WORD_DURATION_MS)
+        assertTrue(bw2.beginMs >= bw1.endMs)
+        // Tiny 40ms gap between w2.end (1400) and w3.begin (1440) should be bridged
+        assertEquals(bw3.beginMs, bw2.endMs)
+        assertTrue(bw3.endMs > bw3.beginMs)
+    }
+
+    @Test
+    fun `ttml exporter outputs valid word-level spans and metadata`() {
+        val project = LyricProject(
+            metadata = ProjectMetadata(title = "Test & Song", artist = "xMithu16", language = "en"),
+            audioDurationMs = 10_000L,
+            lines = listOf(
+                LyricLine(
+                    id = "l1",
+                    words = listOf(
+                        LyricWord(id = "w1", text = "Shine", beginMs = 1000L, endMs = 1500L),
+                        LyricWord(id = "w2", text = "bright", beginMs = 1520L, endMs = 2100L)
+                    )
+                ),
+                LyricLine(
+                    id = "l2",
+                    role = LineRole.BACKING,
+                    words = listOf(
+                        LyricWord(id = "w3", text = "oh", beginMs = 2200L, endMs = 2600L)
+                    )
+                )
+            )
+        )
+
+        val xml = TtmlExporter.export(project)
+        assertTrue(xml.contains("""itunes:timing="Word""""))
+        assertTrue(xml.contains("""<ttm:title>Test &amp; Song</ttm:title>"""))
+        assertTrue(xml.contains("""<ttm:name type="full">xMithu16</ttm:name>"""))
+        assertTrue(xml.contains("""<span begin="00:01.000" end="00:01.520">Shine</span>"""))
+        assertTrue(xml.contains("""<span ttm:role="x-bg"><span begin="00:02.200" end="00:02.600">oh</span></span>"""))
+    }
+}
