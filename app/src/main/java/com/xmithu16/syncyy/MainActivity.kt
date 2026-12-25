@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -13,9 +14,12 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -33,6 +37,9 @@ import com.xmithu16.syncyy.ui.SyncyyViewModel
 import com.xmithu16.syncyy.ui.components.AboutAndSettingsSheet
 import com.xmithu16.syncyy.ui.components.DynamicDock
 import com.xmithu16.syncyy.ui.components.LyricsImportSheet
+import com.xmithu16.syncyy.ui.components.SessionsDrawerSheet
+import com.xmithu16.syncyy.ui.components.StartSplashOverlay
+import com.xmithu16.syncyy.ui.components.UnsavedChangesDialog
 import com.xmithu16.syncyy.ui.components.WordEditSheet
 import com.xmithu16.syncyy.ui.screens.ExportScreen
 import com.xmithu16.syncyy.ui.screens.KaraokePreviewScreen
@@ -49,17 +56,26 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        runCatching { startService(Intent(this, SessionCleanupService::class.java)) }
 
         setContent {
             SyncyyTheme {
                 val state by viewModel.uiState.collectAsState()
                 val snackbarHostState = remember { SnackbarHostState() }
                 val hazeState = remember { HazeState() }
+                val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
                 val scope = rememberCoroutineScope()
 
                 var showLyricsSheet by remember { mutableStateOf(false) }
                 var editingPointer by remember { mutableStateOf<WordPointer?>(null) }
                 var showAboutSheet by remember { mutableStateOf(false) }
+                var showStartSplash by remember { mutableStateOf(true) }
+                // null = hidden, true = triggered by Back (exit app), false = triggered by "+" New Session
+                var pendingUnsavedExit by remember { mutableStateOf<Boolean?>(null) }
+
+                BackHandler(enabled = state.hasUnsavedChanges && pendingUnsavedExit == null) {
+                    pendingUnsavedExit = true
+                }
 
                 // SAF Launchers
                 val audioPicker = rememberLauncherForActivityResult(
@@ -141,38 +157,59 @@ class MainActivity : ComponentActivity() {
                     Unit
                 }
 
-                Scaffold(
-                    snackbarHost = {
-                        SnackbarHost(
-                            hostState = snackbarHostState,
-                            modifier = Modifier.padding(bottom = 148.dp)
+                ModalNavigationDrawer(
+                    drawerState = drawerState,
+                    drawerContent = {
+                        SessionsDrawerSheet(
+                            sessions = state.sessions,
+                            onResumeSession = { session ->
+                                viewModel.resumeSession(session)
+                                scope.launch { drawerState.close() }
+                            },
+                            onDeleteSession = { id -> viewModel.deleteSession(id) }
                         )
                     }
-                ) { _ ->
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        // Main content tagged as HazeSource for real-time frosted glass behind the dock
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .haze(state = hazeState)
-                        ) {
-                            Crossfade(
-                                targetState = state.destination,
-                                label = "MainDestination"
-                            ) { dest ->
-                                when (dest) {
-                                    SyncyyDestination.STUDIO -> StudioScreen(
-                                        state = state,
-                                        onPickAudio = launchAudioPicker,
-                                        onOpenLyricsSheet = { showLyricsSheet = true },
-                                        onSeek = { viewModel.seekTo(it) },
-                                        onCycleSpeed = cycleSpeed,
-                                        onToggleTimingMode = { viewModel.toggleTimingMode() },
-                                        onTapWord = { ptr -> viewModel.selectWord(ptr, seekIfStamped = true) },
-                                        onLongPressWord = { ptr -> editingPointer = ptr },
-                                        onOpenLineMenu = { lineIdx -> editingPointer = WordPointer(lineIdx, 0) },
-                                        onOpenAbout = { showAboutSheet = true }
-                                    )
+                ) {
+                    Scaffold(
+                        snackbarHost = {
+                            SnackbarHost(
+                                hostState = snackbarHostState,
+                                modifier = Modifier.padding(bottom = 148.dp)
+                            )
+                        }
+                    ) { _ ->
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            // Main content tagged as HazeSource for real-time frosted glass behind the dock
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .haze(state = hazeState)
+                            ) {
+                                Crossfade(
+                                    targetState = state.destination,
+                                    label = "MainDestination"
+                                ) { dest ->
+                                    when (dest) {
+                                        SyncyyDestination.STUDIO -> StudioScreen(
+                                            state = state,
+                                            onOpenDrawer = { scope.launch { drawerState.open() } },
+                                            onNewSession = {
+                                                if (state.hasUnsavedChanges) {
+                                                    pendingUnsavedExit = false
+                                                } else {
+                                                    viewModel.startNewBlankSession()
+                                                }
+                                            },
+                                            onPickAudio = launchAudioPicker,
+                                            onOpenLyricsSheet = { showLyricsSheet = true },
+                                            onSeek = { viewModel.seekTo(it) },
+                                            onCycleSpeed = cycleSpeed,
+                                            onToggleTimingMode = { viewModel.toggleTimingMode() },
+                                            onTapWord = { ptr -> viewModel.selectWord(ptr, seekIfStamped = true) },
+                                            onLongPressWord = { ptr -> editingPointer = ptr },
+                                            onOpenLineMenu = { lineIdx -> editingPointer = WordPointer(lineIdx, 0) },
+                                            onOpenAbout = { showAboutSheet = true }
+                                        )
 
                                     SyncyyDestination.PREVIEW -> KaraokePreviewScreen(
                                         state = state,
@@ -221,6 +258,7 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier.align(Alignment.BottomCenter)
                         )
                     }
+                    }
                 }
 
                 if (showLyricsSheet) {
@@ -259,8 +297,43 @@ class MainActivity : ComponentActivity() {
                 if (showAboutSheet) {
                     AboutAndSettingsSheet(
                         volumeKeysEnabled = state.preferences.volumeKeysEnabled,
+                        appleMusicBetaStyle = state.preferences.appleMusicBetaStyle,
                         onToggleVolumeKeys = { viewModel.setVolumeKeysEnabled(it) },
+                        onToggleAppleMusicBeta = { viewModel.setAppleMusicBetaStyle(it) },
                         onDismiss = { showAboutSheet = false }
+                    )
+                }
+
+                pendingUnsavedExit?.let { isExitApp ->
+                    val title = state.project.metadata.title
+                    val hasExplicitName = title.isNotBlank() && title != "Untitled Track"
+                    UnsavedChangesDialog(
+                        projectName = if (hasExplicitName) title else "Untitled session",
+                        hasExplicitName = hasExplicitName,
+                        onYesSave = { customName ->
+                            viewModel.saveCurrentSession(isDraft = false, customName = customName)
+                            pendingUnsavedExit = null
+                            if (isExitApp) finish() else viewModel.startNewBlankSession()
+                        },
+                        onSaveAsDraft = {
+                            viewModel.saveCurrentSession(isDraft = true)
+                            pendingUnsavedExit = null
+                            if (isExitApp) finish() else viewModel.startNewBlankSession()
+                        },
+                        onDiscard = {
+                            pendingUnsavedExit = null
+                            viewModel.startNewBlankSession()
+                            if (isExitApp) finish()
+                        },
+                        onNoKeepEditing = {
+                            pendingUnsavedExit = null
+                        }
+                    )
+                }
+
+                if (showStartSplash) {
+                    StartSplashOverlay(
+                        onFinished = { showStartSplash = false }
                     )
                 }
             }

@@ -78,3 +78,14 @@ data class BalancedLineTiming(
     val endMs: Long,
     val words: Map<String, BalancedWordTiming>
 )
+
+@Serializable
+data class SavedSession(
+    val id: String,
+    val name: String,
+    val isDraft: Boolean,
+    val lastEditedEpochMs: Long,
+    val lineCount: Int,
+    val stampedPercent: Int,
+    val project: LyricProject
+)

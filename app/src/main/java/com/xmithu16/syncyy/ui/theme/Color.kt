@@ -8,12 +8,12 @@ val ObsidianSurface = Color(0xFF12141B)
 val ObsidianSurfaceElevated = Color(0xFF191C26)
 val ObsidianSurfaceBright = Color(0xFF232735)
 
-val MintAccent = Color(0xFF6EE7B7)
-val MintAccentContainer = Color(0xFF12382B)
-val OnMintAccent = Color(0xFF052016)
+val MintAccent = Color(0xFF818CF8) // Periwinkle accent
+val MintAccentContainer = Color(0xFF22264D)
+val OnMintAccent = Color(0xFF0A0D24)
 
-val IrisSecondary = Color(0xFFA5B4FC)
-val IrisContainer = Color(0xFF1E2242)
+val IrisSecondary = Color(0xFF6EE7B7)
+val IrisContainer = Color(0xFF12382B)
 
 val AmberTertiary = Color(0xFFFCD34D)
 val CoralError = Color(0xFFF87171)

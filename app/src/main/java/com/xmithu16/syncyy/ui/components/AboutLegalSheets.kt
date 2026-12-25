@@ -96,7 +96,9 @@ private enum class LegalDocType(val title: String, val body: String) {
 @Composable
 fun AboutAndSettingsSheet(
     volumeKeysEnabled: Boolean,
+    appleMusicBetaStyle: Boolean,
     onToggleVolumeKeys: (Boolean) -> Unit,
+    onToggleAppleMusicBeta: (Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -160,6 +162,41 @@ fun AboutAndSettingsSheet(
                     Switch(
                         checked = volumeKeysEnabled,
                         onCheckedChange = onToggleVolumeKeys
+                    )
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "Apple Music Style",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = "BETA",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.tertiary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Text(
+                            text = "Extra blur & glow effects. Warning: may be laggier, crash often, and may not work properly.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error.copy(alpha = 0.85f)
+                        )
+                    }
+                    Switch(
+                        checked = appleMusicBetaStyle,
+                        onCheckedChange = onToggleAppleMusicBeta
                     )
                 }
 

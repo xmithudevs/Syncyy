@@ -12,6 +12,7 @@ import com.xmithu16.syncyy.data.model.LyricLine
 import com.xmithu16.syncyy.data.model.LyricProject
 import com.xmithu16.syncyy.data.model.LyricWord
 import com.xmithu16.syncyy.data.model.ProjectMetadata
+import com.xmithu16.syncyy.data.model.SavedSession
 import com.xmithu16.syncyy.data.model.TimingMode
 import com.xmithu16.syncyy.data.model.WordPointer
 import com.xmithu16.syncyy.data.persistence.ProjectRepository
@@ -51,6 +52,9 @@ data class SyncyyUiState(
     val activePlaybackWordId: String? = null,
     val activePlaybackLineId: String? = null,
     val canUndo: Boolean = false,
+    val canRedo: Boolean = false,
+    val hasUnsavedChanges: Boolean = false,
+    val sessions: List<SavedSession> = emptyList(),
     val ttmlPreview: String = "",
     val preferences: SyncyyPreferences = SyncyyPreferences(),
     val stampedCount: Int = 0,
@@ -67,6 +71,9 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
     private val _destination = MutableStateFlow(SyncyyDestination.STUDIO)
     private val _selectedPointer = MutableStateFlow<WordPointer?>(null)
     private val _undoStack = MutableStateFlow<List<List<LyricLine>>>(emptyList())
+    private val _redoStack = MutableStateFlow<List<List<LyricLine>>>(emptyList())
+    private val _hasUnsavedChanges = MutableStateFlow(false)
+    private val _sessions = MutableStateFlow<List<SavedSession>>(emptyList())
 
     private val _snackbarEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val snackbarEvents: SharedFlow<String> = _snackbarEvents.asSharedFlow()
@@ -80,16 +87,25 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
         _destination,
         _selectedPointer,
         _undoStack,
+        _redoStack,
+        _hasUnsavedChanges,
+        _sessions,
         repo.preferencesFlow
     ) { values ->
         val project = values[0] as LyricProject
         val player = values[1] as AudioPlayerState
+        @Suppress("UNCHECKED_CAST")
         val waveform = values[2] as List<Float>
         val destination = values[3] as SyncyyDestination
         val selected = values[4] as WordPointer?
         @Suppress("UNCHECKED_CAST")
         val undoStack = values[5] as List<List<LyricLine>>
-        val prefs = values[6] as SyncyyPreferences
+        @Suppress("UNCHECKED_CAST")
+        val redoStack = values[6] as List<List<LyricLine>>
+        val hasUnsaved = values[7] as Boolean
+        @Suppress("UNCHECKED_CAST")
+        val sessions = values[8] as List<SavedSession>
+        val prefs = values[9] as SyncyyPreferences
 
         val effectiveDuration = if (player.durationMs > 0L) player.durationMs else project.audioDurationMs
         val updatedProject = if (effectiveDuration != project.audioDurationMs && effectiveDuration > 0L) {
@@ -150,6 +166,9 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
             activePlaybackWordId = activeWordId,
             activePlaybackLineId = activeLineId,
             canUndo = undoStack.isNotEmpty(),
+            canRedo = redoStack.isNotEmpty(),
+            hasUnsavedChanges = hasUnsaved,
+            sessions = sessions,
             ttmlPreview = ttml,
             preferences = prefs,
             stampedCount = stamped,
@@ -163,6 +182,7 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
 
     init {
         viewModelScope.launch {
+            _sessions.value = repo.loadSessions()
             val saved = repo.loadDraft()
             if (saved != null) {
                 _project.value = saved
@@ -596,12 +616,105 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
         val stack = _undoStack.value
         val trimmed = if (stack.size >= 40) stack.drop(1) else stack
         _undoStack.value = trimmed + listOf(_project.value.lines)
+        _redoStack.value = emptyList()
     }
 
     private fun updateProject(transform: (LyricProject) -> LyricProject) {
         val next = transform(_project.value).copy(updatedAtEpochMs = System.currentTimeMillis())
         _project.value = next
+        _hasUnsavedChanges.value = true
         scheduleAutoSave(next)
+    }
+
+    fun redo() {
+        val stack = _redoStack.value
+        if (stack.isEmpty()) return
+        val next = stack.last()
+        _redoStack.value = stack.dropLast(1)
+        _undoStack.value = _undoStack.value + listOf(_project.value.lines)
+        updateProject { it.copy(lines = next) }
+    }
+
+    fun setAppleMusicBetaStyle(enabled: Boolean) {
+        viewModelScope.launch { repo.setAppleMusicBetaStyle(enabled) }
+    }
+
+    fun startNewBlankSession() {
+        audioPlayer.pause()
+        _undoStack.value = emptyList()
+        _redoStack.value = emptyList()
+        _waveform.value = emptyList()
+        _selectedPointer.value = null
+        _project.value = LyricProject()
+        _hasUnsavedChanges.value = false
+        _destination.value = SyncyyDestination.STUDIO
+        repo.clearCurrentDraftSync()
+    }
+
+    fun saveCurrentSession(isDraft: Boolean, customName: String? = null) {
+        val current = _project.value
+        val resolvedName = customName?.trim()?.takeIf { it.isNotEmpty() }
+            ?: current.metadata.title.takeIf { it.isNotBlank() && it != "Untitled Track" }
+            ?: "Untitled session"
+
+        val updatedProject = current.copy(
+            metadata = current.metadata.copy(title = resolvedName),
+            updatedAtEpochMs = System.currentTimeMillis()
+        )
+        _project.value = updatedProject
+
+        val totalWords = updatedProject.lines.sumOf { if (it.isInstrumental) 0 else it.words.size }
+        val stampedWords = updatedProject.lines.sumOf { l ->
+            if (l.isInstrumental) 0 else l.words.count { it.isStamped }
+        }
+        val pct = if (totalWords > 0) ((stampedWords * 100f) / totalWords).toInt().coerceIn(0, 100) else 0
+
+        val session = SavedSession(
+            id = updatedProject.id,
+            name = resolvedName,
+            isDraft = isDraft,
+            lastEditedEpochMs = updatedProject.updatedAtEpochMs,
+            lineCount = updatedProject.lines.size,
+            stampedPercent = pct,
+            project = updatedProject
+        )
+
+        viewModelScope.launch {
+            _sessions.value = repo.upsertSession(session)
+            _hasUnsavedChanges.value = false
+            _snackbarEvents.tryEmit(if (isDraft) "Saved to Drafts" else "Saved \"$resolvedName\"")
+        }
+    }
+
+    fun resumeSession(session: SavedSession) {
+        audioPlayer.pause()
+        _undoStack.value = emptyList()
+        _redoStack.value = emptyList()
+        _project.value = session.project
+        _selectedPointer.value = findFirstSelectableWord(session.project.lines)
+        _hasUnsavedChanges.value = false
+        _destination.value = SyncyyDestination.STUDIO
+
+        session.project.audioUri?.let { uriStr ->
+            runCatching {
+                val uri = Uri.parse(uriStr)
+                audioPlayer.loadUri(uri)
+                viewModelScope.launch {
+                    _waveform.value = WaveformExtractor.extract(getApplication(), uri)
+                }
+            }
+        } ?: run { _waveform.value = emptyList() }
+    }
+
+    fun deleteSession(sessionId: String) {
+        viewModelScope.launch {
+            _sessions.value = repo.deleteSession(sessionId)
+            _snackbarEvents.tryEmit("Session deleted")
+        }
+    }
+
+    fun clearCurrentSessionOnTaskRemoved() {
+        repo.clearCurrentDraftSync()
     }
 
     private fun scheduleAutoSave(project: LyricProject) {

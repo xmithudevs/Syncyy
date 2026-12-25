@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.xmithu16.syncyy.data.model.LyricProject
+import com.xmithu16.syncyy.data.model.SavedSession
 import com.xmithu16.syncyy.data.model.TimingMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -22,7 +23,8 @@ private val Context.syncyyDataStore: DataStore<Preferences> by preferencesDataSt
 
 data class SyncyyPreferences(
     val volumeKeysEnabled: Boolean = true,
-    val defaultTimingMode: TimingMode = TimingMode.BALANCED
+    val defaultTimingMode: TimingMode = TimingMode.BALANCED,
+    val appleMusicBetaStyle: Boolean = false
 )
 
 class ProjectRepository(private val context: Context) {
@@ -36,9 +38,13 @@ class ProjectRepository(private val context: Context) {
     private val draftFile: File
         get() = File(context.filesDir, "syncyy_autosave_draft.json")
 
+    private val sessionsFile: File
+        get() = File(context.filesDir, "syncyy_sessions.json")
+
     private object Keys {
         val VOLUME_KEYS_ENABLED = booleanPreferencesKey("volume_keys_enabled")
         val DEFAULT_TIMING_MODE = stringPreferencesKey("default_timing_mode")
+        val APPLE_MUSIC_BETA_STYLE = booleanPreferencesKey("apple_music_beta_style")
     }
 
     val preferencesFlow: Flow<SyncyyPreferences> = context.syncyyDataStore.data.map { prefs ->
@@ -46,7 +52,8 @@ class ProjectRepository(private val context: Context) {
         val mode = runCatching { TimingMode.valueOf(modeName) }.getOrDefault(TimingMode.BALANCED)
         SyncyyPreferences(
             volumeKeysEnabled = prefs[Keys.VOLUME_KEYS_ENABLED] ?: true,
-            defaultTimingMode = mode
+            defaultTimingMode = mode,
+            appleMusicBetaStyle = prefs[Keys.APPLE_MUSIC_BETA_STYLE] ?: false
         )
     }
 
@@ -59,6 +66,12 @@ class ProjectRepository(private val context: Context) {
     suspend fun setDefaultTimingMode(mode: TimingMode) {
         context.syncyyDataStore.edit { prefs ->
             prefs[Keys.DEFAULT_TIMING_MODE] = mode.name
+        }
+    }
+
+    suspend fun setAppleMusicBetaStyle(enabled: Boolean) {
+        context.syncyyDataStore.edit { prefs ->
+            prefs[Keys.APPLE_MUSIC_BETA_STYLE] = enabled
         }
     }
 
@@ -124,6 +137,49 @@ class ProjectRepository(private val context: Context) {
             val file = File(dir, safeName)
             file.writeText(content, Charsets.UTF_8)
             file
+        }
+    }
+
+    suspend fun loadSessions(): List<SavedSession> = withContext(Dispatchers.IO) {
+        runCatching {
+            if (!sessionsFile.exists()) return@withContext emptyList()
+            val text = sessionsFile.readText()
+            if (text.isBlank()) return@withContext emptyList()
+            json.decodeFromString<List<SavedSession>>(text)
+                .sortedByDescending { it.lastEditedEpochMs }
+        }.getOrElse { emptyList() }
+    }
+
+    suspend fun upsertSession(session: SavedSession): List<SavedSession> = withContext(Dispatchers.IO) {
+        val current = loadSessions().toMutableList()
+        val idx = current.indexOfFirst { it.id == session.id }
+        if (idx >= 0) {
+            current[idx] = session
+        } else {
+            current.add(0, session)
+        }
+        val sorted = current.sortedByDescending { it.lastEditedEpochMs }
+        runCatching {
+            val tmp = File(context.filesDir, "syncyy_sessions.json.tmp")
+            tmp.writeText(json.encodeToString(sorted))
+            tmp.renameTo(sessionsFile)
+        }
+        sorted
+    }
+
+    suspend fun deleteSession(sessionId: String): List<SavedSession> = withContext(Dispatchers.IO) {
+        val updated = loadSessions().filterNot { it.id == sessionId }
+        runCatching {
+            val tmp = File(context.filesDir, "syncyy_sessions.json.tmp")
+            tmp.writeText(json.encodeToString(updated))
+            tmp.renameTo(sessionsFile)
+        }
+        updated
+    }
+
+    fun clearCurrentDraftSync() {
+        runCatching {
+            if (draftFile.exists()) draftFile.delete()
         }
     }
 }
