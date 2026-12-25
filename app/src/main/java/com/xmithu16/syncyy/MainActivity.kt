@@ -70,6 +70,7 @@ class MainActivity : ComponentActivity() {
                 var editingPointer by remember { mutableStateOf<WordPointer?>(null) }
                 var showAboutSheet by remember { mutableStateOf(false) }
                 var showStartSplash by remember { mutableStateOf(true) }
+                var showGeminiKeyPrompt by remember { mutableStateOf(false) }
                 // null = hidden, true = triggered by Back (exit app), false = triggered by "+" New Session
                 var pendingUnsavedExit by remember { mutableStateOf<Boolean?>(null) }
 
@@ -202,6 +203,13 @@ class MainActivity : ComponentActivity() {
                                             },
                                             onPickAudio = launchAudioPicker,
                                             onOpenLyricsSheet = { showLyricsSheet = true },
+                                            onAiSync = {
+                                                if (state.preferences.geminiApiKey.isBlank()) {
+                                                    showGeminiKeyPrompt = true
+                                                } else {
+                                                    viewModel.aiSynchronize()
+                                                }
+                                            },
                                             onSeek = { viewModel.seekTo(it) },
                                             onCycleSpeed = cycleSpeed,
                                             onToggleTimingMode = { viewModel.toggleTimingMode() },
@@ -298,9 +306,53 @@ class MainActivity : ComponentActivity() {
                     AboutAndSettingsSheet(
                         volumeKeysEnabled = state.preferences.volumeKeysEnabled,
                         appleMusicBetaStyle = state.preferences.appleMusicBetaStyle,
+                        geminiApiKey = state.preferences.geminiApiKey,
                         onToggleVolumeKeys = { viewModel.setVolumeKeysEnabled(it) },
                         onToggleAppleMusicBeta = { viewModel.setAppleMusicBetaStyle(it) },
+                        onSaveGeminiApiKey = { viewModel.setGeminiApiKey(it) },
                         onDismiss = { showAboutSheet = false }
+                    )
+                }
+
+                if (showGeminiKeyPrompt) {
+                    var keyDraft by remember { mutableStateOf(state.preferences.geminiApiKey) }
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = { showGeminiKeyPrompt = false },
+                        title = { androidx.compose.material3.Text("Gemini AI Sync (Beta)") },
+                        text = {
+                            androidx.compose.foundation.layout.Column {
+                                androidx.compose.material3.Text(
+                                    "Enter your Gemini API key so Syncyy can listen to the audio and generate word-level timestamps."
+                                )
+                                androidx.compose.foundation.layout.Spacer(Modifier.padding(top = 8.dp))
+                                androidx.compose.material3.OutlinedTextField(
+                                    value = keyDraft,
+                                    onValueChange = { keyDraft = it },
+                                    singleLine = true,
+                                    placeholder = { androidx.compose.material3.Text("AIza...") }
+                                )
+                            }
+                        },
+                        confirmButton = {
+                            androidx.compose.material3.Button(
+                                onClick = {
+                                    val clean = keyDraft.trim()
+                                    if (clean.isNotEmpty()) {
+                                        viewModel.setGeminiApiKey(clean)
+                                        showGeminiKeyPrompt = false
+                                        viewModel.aiSynchronize(clean)
+                                    }
+                                },
+                                enabled = keyDraft.isNotBlank()
+                            ) {
+                                androidx.compose.material3.Text("Save & Sync")
+                            }
+                        },
+                        dismissButton = {
+                            androidx.compose.material3.TextButton(onClick = { showGeminiKeyPrompt = false }) {
+                                androidx.compose.material3.Text("Cancel")
+                            }
+                        }
                     )
                 }
 

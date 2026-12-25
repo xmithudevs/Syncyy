@@ -17,6 +17,7 @@ import com.xmithu16.syncyy.data.model.TimingMode
 import com.xmithu16.syncyy.data.model.WordPointer
 import com.xmithu16.syncyy.data.persistence.ProjectRepository
 import com.xmithu16.syncyy.data.persistence.SyncyyPreferences
+import com.xmithu16.syncyy.domain.GeminiAiSyncService
 import com.xmithu16.syncyy.domain.LyricsParser
 import com.xmithu16.syncyy.domain.TimingBalancer
 import com.xmithu16.syncyy.domain.TtmlExporter
@@ -54,6 +55,7 @@ data class SyncyyUiState(
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
     val hasUnsavedChanges: Boolean = false,
+    val isAiSyncing: Boolean = false,
     val sessions: List<SavedSession> = emptyList(),
     val ttmlPreview: String = "",
     val preferences: SyncyyPreferences = SyncyyPreferences(),
@@ -73,6 +75,7 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
     private val _undoStack = MutableStateFlow<List<List<LyricLine>>>(emptyList())
     private val _redoStack = MutableStateFlow<List<List<LyricLine>>>(emptyList())
     private val _hasUnsavedChanges = MutableStateFlow(false)
+    private val _isAiSyncing = MutableStateFlow(false)
     private val _sessions = MutableStateFlow<List<SavedSession>>(emptyList())
 
     private val _snackbarEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)
@@ -89,6 +92,7 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
         _undoStack,
         _redoStack,
         _hasUnsavedChanges,
+        _isAiSyncing,
         _sessions,
         repo.preferencesFlow
     ) { values ->
@@ -103,9 +107,10 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
         @Suppress("UNCHECKED_CAST")
         val redoStack = values[6] as List<List<LyricLine>>
         val hasUnsaved = values[7] as Boolean
+        val isAiSyncing = values[8] as Boolean
         @Suppress("UNCHECKED_CAST")
-        val sessions = values[8] as List<SavedSession>
-        val prefs = values[9] as SyncyyPreferences
+        val sessions = values[9] as List<SavedSession>
+        val prefs = values[10] as SyncyyPreferences
 
         val effectiveDuration = if (player.durationMs > 0L) player.durationMs else project.audioDurationMs
         val updatedProject = if (effectiveDuration != project.audioDurationMs && effectiveDuration > 0L) {
@@ -168,6 +173,7 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
             canUndo = undoStack.isNotEmpty(),
             canRedo = redoStack.isNotEmpty(),
             hasUnsavedChanges = hasUnsaved,
+            isAiSyncing = isAiSyncing,
             sessions = sessions,
             ttmlPreview = ttml,
             preferences = prefs,
@@ -637,6 +643,49 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setAppleMusicBetaStyle(enabled: Boolean) {
         viewModelScope.launch { repo.setAppleMusicBetaStyle(enabled) }
+    }
+
+    fun setGeminiApiKey(apiKey: String) {
+        viewModelScope.launch {
+            repo.setGeminiApiKey(apiKey)
+            _snackbarEvents.tryEmit("Gemini API key saved")
+        }
+    }
+
+    fun aiSynchronize(apiKeyOverride: String? = null) {
+        val current = _project.value
+        val audioUriStr = current.audioUri
+        if (audioUriStr.isNullOrBlank()) {
+            _snackbarEvents.tryEmit("Import an audio file first")
+            return
+        }
+        if (current.lines.isEmpty()) {
+            _snackbarEvents.tryEmit("Add lyrics first before AI Synchronize")
+            return
+        }
+        val key = (apiKeyOverride ?: uiState.value.preferences.geminiApiKey).trim()
+        if (key.isEmpty()) {
+            _snackbarEvents.tryEmit("Enter a Gemini API key first")
+            return
+        }
+
+        viewModelScope.launch {
+            _isAiSyncing.value = true
+            val result = GeminiAiSyncService.synchronize(
+                context = getApplication(),
+                apiKey = key,
+                audioUri = Uri.parse(audioUriStr),
+                lines = current.lines
+            )
+            _isAiSyncing.value = false
+            result.onSuccess { syncedLines ->
+                pushUndo()
+                updateProject { it.copy(lines = syncedLines) }
+                _snackbarEvents.tryEmit("AI Synchronize complete")
+            }.onFailure { err ->
+                _snackbarEvents.tryEmit(err.localizedMessage ?: "AI Synchronize failed")
+            }
+        }
     }
 
     fun startNewBlankSession() {

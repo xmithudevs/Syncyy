@@ -24,7 +24,8 @@ private val Context.syncyyDataStore: DataStore<Preferences> by preferencesDataSt
 data class SyncyyPreferences(
     val volumeKeysEnabled: Boolean = true,
     val defaultTimingMode: TimingMode = TimingMode.BALANCED,
-    val appleMusicBetaStyle: Boolean = false
+    val appleMusicBetaStyle: Boolean = false,
+    val geminiApiKey: String = ""
 )
 
 class ProjectRepository(private val context: Context) {
@@ -45,6 +46,7 @@ class ProjectRepository(private val context: Context) {
         val VOLUME_KEYS_ENABLED = booleanPreferencesKey("volume_keys_enabled")
         val DEFAULT_TIMING_MODE = stringPreferencesKey("default_timing_mode")
         val APPLE_MUSIC_BETA_STYLE = booleanPreferencesKey("apple_music_beta_style")
+        val GEMINI_API_KEY = stringPreferencesKey("gemini_api_key")
     }
 
     val preferencesFlow: Flow<SyncyyPreferences> = context.syncyyDataStore.data.map { prefs ->
@@ -53,7 +55,8 @@ class ProjectRepository(private val context: Context) {
         SyncyyPreferences(
             volumeKeysEnabled = prefs[Keys.VOLUME_KEYS_ENABLED] ?: true,
             defaultTimingMode = mode,
-            appleMusicBetaStyle = prefs[Keys.APPLE_MUSIC_BETA_STYLE] ?: false
+            appleMusicBetaStyle = prefs[Keys.APPLE_MUSIC_BETA_STYLE] ?: false,
+            geminiApiKey = prefs[Keys.GEMINI_API_KEY] ?: ""
         )
     }
 
@@ -72,6 +75,12 @@ class ProjectRepository(private val context: Context) {
     suspend fun setAppleMusicBetaStyle(enabled: Boolean) {
         context.syncyyDataStore.edit { prefs ->
             prefs[Keys.APPLE_MUSIC_BETA_STYLE] = enabled
+        }
+    }
+
+    suspend fun setGeminiApiKey(apiKey: String) {
+        context.syncyyDataStore.edit { prefs ->
+            prefs[Keys.GEMINI_API_KEY] = apiKey.trim()
         }
     }
 
