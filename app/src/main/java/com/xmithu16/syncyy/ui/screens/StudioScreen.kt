@@ -1,10 +1,13 @@
 package com.xmithu16.syncyy.ui.screens
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,21 +20,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -46,11 +44,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.xmithu16.syncyy.R
 import com.xmithu16.syncyy.data.model.TimingMode
 import com.xmithu16.syncyy.data.model.WordPointer
 import com.xmithu16.syncyy.ui.SyncyyUiState
+import com.xmithu16.syncyy.ui.components.GlassSurface
+import com.xmithu16.syncyy.ui.components.HomeGlassHost
 import com.xmithu16.syncyy.ui.components.WaveformScrubber
 import com.xmithu16.syncyy.ui.components.WordCardGrid
 import com.xmithu16.syncyy.ui.theme.TabularMonoStyle
@@ -72,127 +71,71 @@ fun StudioScreen(
     onOpenAbout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = MaterialTheme.colorScheme
+    HomeGlassHost(modifier = modifier.fillMaxSize()) {
+    // Soft colour blobs give the glass something to refract
+    Canvas(Modifier.fillMaxSize()) {
+        drawRect(colors.background)
+        listOf(
+            Triple(colors.primary, Offset(size.width * 0.1f, size.height * 0.08f), size.width * 0.7f),
+            Triple(colors.tertiary, Offset(size.width, size.height * 0.22f), size.width * 0.55f),
+            Triple(colors.secondary, Offset(size.width * 0.2f, size.height * 0.6f), size.width * 0.8f)
+        ).forEach { (color, center, radius) ->
+            drawCircle(
+                brush = Brush.radialGradient(listOf(color.copy(alpha = 0.35f), Color.Transparent), center, radius),
+                radius = radius,
+                center = center
+            )
+        }
+    }
     Column(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
-            .padding(horizontal = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Clean, zero-overlap mobile header (360-420dp)
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            IconButton(
-                onClick = onOpenDrawer,
-                modifier = Modifier.size(48.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Menu,
-                    contentDescription = "Open Sessions Drawer",
-                    tint = MaterialTheme.colorScheme.onSurface
-                )
+            GlassSurface(onClick = onOpenDrawer, height = 48.dp, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Rounded.Menu, "Open Sessions Drawer", tint = colors.onSurface)
             }
+            Spacer(Modifier.weight(1f))
+            GlassSurface(onClick = onNewSession, height = 48.dp, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Rounded.Add, "New Session", tint = colors.primary)
+            }
+            GlassSurface(onClick = onOpenAbout, height = 48.dp, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Rounded.Info, "About & Settings", tint = colors.onSurface)
+            }
+        }
 
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Image(
                 painter = painterResource(id = R.drawable.syncyy_logo),
-                contentDescription = "Syncyy",
+                contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(30.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp))
             )
-
-            Spacer(Modifier.width(4.dp))
-
             Column(modifier = Modifier.weight(1f)) {
+                Text("Syncyy", style = MaterialTheme.typography.headlineSmall, color = colors.onBackground)
                 Text(
-                    text = "Syncyy",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Text(
-                        text = state.project.metadata.title.ifBlank { "Untitled Track" },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (state.hasUnsavedChanges) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary)
-                        )
-                    }
-                }
-            }
-
-            val isBalanced = state.project.timingMode == TimingMode.BALANCED
-            Surface(
-                onClick = onToggleTimingMode,
-                shape = CircleShape,
-                color = if (isBalanced) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerHigh
-                },
-                modifier = Modifier.wrapContentWidth(unbounded = true)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.AutoFixHigh,
-                        contentDescription = null,
-                        tint = if (isBalanced) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(Modifier.width(5.dp))
-                    Text(
-                        text = if (isBalanced) "Balanced" else "Strict",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (isBalanced) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
-            }
-
-            // "+" New Session Button (48dp touch target)
-            IconButton(
-                onClick = onNewSession,
-                modifier = Modifier.size(48.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = "New Session",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(22.dp)
+                    text = state.project.metadata.title.ifBlank { "Untitled Track" } +
+                        if (state.hasUnsavedChanges) " • unsaved" else "",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-
-            // About & Settings Button (48dp touch target)
-            IconButton(
-                onClick = onOpenAbout,
-                modifier = Modifier.size(48.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Info,
-                    contentDescription = "About & Settings",
-                    modifier = Modifier.size(20.dp)
+            GlassSurface(onClick = onToggleTimingMode, height = 36.dp) {
+                Text(
+                    text = if (state.project.timingMode == TimingMode.BALANCED) "Balanced" else "Strict",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.onSurface,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
                 )
             }
         }
@@ -210,129 +153,66 @@ fun StudioScreen(
             onPickAudio = onPickAudio
         )
 
-        // Compact Tools Row: Import Lyrics + AI Synchronize (Beta with Gemini Star)
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Surface(
-                onClick = onOpenLyricsSheet,
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.weight(1f)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Lyrics,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(Modifier.width(6.dp))
+            GlassSurface(onClick = onOpenLyricsSheet, height = 52.dp, modifier = Modifier.weight(1f).height(52.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Rounded.Lyrics, null, Modifier.size(18.dp), tint = colors.onSurface)
                     Text(
-                        text = if (state.project.lines.isEmpty()) "Import Lyrics" else "Edit / Import",
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1
+                        if (state.project.lines.isEmpty()) "Import Lyrics" else "Edit / Import",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.onSurface
                     )
                 }
             }
-
-            Surface(
+            GlassSurface(
                 onClick = { if (!state.isAiSyncing) onAiSync() },
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
-                modifier = Modifier
-                    .weight(1.15f)
-                    .border(
-                        width = 0.75.dp,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
-                        shape = CircleShape
-                    )
+                height = 52.dp,
+                tint = colors.primary.copy(alpha = 0.24f),
+                modifier = Modifier.weight(1f).height(52.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
-                ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (state.isAiSyncing) {
-                        CircularProgressIndicator(
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(15.dp)
-                        )
+                        CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
                     } else {
-                        GeminiStarIcon(modifier = Modifier.size(16.dp))
+                        GeminiStarIcon(modifier = Modifier.size(18.dp))
                     }
-                    Spacer(Modifier.width(6.dp))
                     Text(
-                        text = if (state.isAiSyncing) "Syncing..." else "AI Sync",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        maxLines = 1
+                        if (state.isAiSyncing) "Syncing..." else "AI Sync (Beta)",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.onSurface
                     )
-                    Spacer(Modifier.width(5.dp))
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.2f))
-                            .padding(horizontal = 6.dp, vertical = 1.dp)
-                    ) {
-                        Text(
-                            text = "BETA",
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.tertiary
-                        )
-                    }
                 }
             }
         }
 
         if (state.project.lines.isEmpty()) {
-            Box(
+            // Plain Material here: ported glass ignores scroll clipping
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .padding(bottom = 160.dp),
-                contentAlignment = Alignment.Center
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = 12.dp, bottom = 180.dp)
             ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.6f))
-                        .border(
-                            width = 0.75.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                            shape = RoundedCornerShape(24.dp)
-                        )
-                        .clickable { onOpenLyricsSheet() }
-                        .padding(28.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.MusicNote,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(34.dp)
-                    )
-                    Text(
-                        text = "Ready to Sync",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Text(
-                        text = "Load an audio track (MP3, FLAC, WAV, OGG, M4A) and paste lyrics or import an .lrc file to generate word cards.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
+                Text("Let's sync a song", style = MaterialTheme.typography.displaySmall, color = colors.onBackground)
+                Text(
+                    "Add a track, drop in lyrics, then stamp each word.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = colors.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+                Button(onClick = onPickAudio, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                    Icon(Icons.Rounded.MusicNote, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (state.player.isLoaded) "Change audio" else "Add audio")
+                }
+                OutlinedButton(onClick = onOpenLyricsSheet, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                    Text("Paste lyrics or open .lrc")
                 }
             }
         } else {
@@ -367,6 +247,7 @@ fun StudioScreen(
                 modifier = Modifier.weight(1f)
             )
         }
+    }
     }
 }
 
