@@ -24,7 +24,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,6 +50,7 @@ import com.xmithu16.syncyy.data.model.Singer
 import com.xmithu16.syncyy.data.model.isDuet
 import com.xmithu16.syncyy.domain.TtmlExporter
 import com.xmithu16.syncyy.ui.SyncyyUiState
+import com.xmithu16.syncyy.ui.TakeState
 import com.xmithu16.syncyy.ui.theme.TabularMonoStyle
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -54,6 +58,10 @@ import com.xmithu16.syncyy.ui.theme.TabularMonoStyle
 fun KaraokePreviewScreen(
     state: SyncyyUiState,
     onSeek: (Long) -> Unit,
+    take: TakeState,
+    onRecord: () -> Unit,
+    onPlayTake: () -> Unit,
+    onShareTake: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
@@ -116,6 +124,27 @@ fun KaraokePreviewScreen(
                 )
             }
 
+            if (state.player.isLoaded) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(onClick = onRecord) { Text(if (take.recording) "Stop" else "Sing along") }
+                    if (take.hasTake) {
+                        OutlinedButton(onClick = onPlayTake) { Text(if (take.playing) "Stop take" else "Play take") }
+                        TextButton(onClick = onShareTake) { Text("Share") }
+                    }
+                }
+                if (take.recording) {
+                    Text(
+                        "Recording your voice. Use headphones so the track isn't picked up.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(horizontal = 20.dp)
+                    )
+                }
+            }
+
             if (lines.isEmpty()) {
                 Box(
                     modifier = Modifier
@@ -146,7 +175,7 @@ fun KaraokePreviewScreen(
                         key = { _, line -> line.id }
                     ) { _, line ->
                         val lineTiming = state.balancedTimings[line.id]
-                        val isActiveLine = line.id == state.activePlaybackLineId
+                        val isActiveLine = line.id in state.activeLineIds
                         val isPastLine = lineTiming != null && pos > lineTiming.endMs
 
                         val lineScale by animateFloatAsState(

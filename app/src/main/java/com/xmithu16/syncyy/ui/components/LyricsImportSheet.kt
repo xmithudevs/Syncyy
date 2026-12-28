@@ -39,7 +39,8 @@ import androidx.compose.ui.unit.dp
 fun LyricsImportSheet(
     onDismiss: () -> Unit,
     onImportText: (String) -> Unit,
-    onPickLrcFile: () -> Unit
+    onPickLrcFile: () -> Unit,
+    onPickSyncedFile: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var rawText by remember { mutableStateOf("") }
@@ -104,6 +105,12 @@ fun LyricsImportSheet(
                 color = MaterialTheme.colorScheme.primary
             )
 
+            OutlinedButton(
+                onClick = { onDismiss(); onPickSyncedFile() },
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth().height(48.dp)
+            ) { Text("Edit a synced .ttml / .lrc") }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -124,7 +131,7 @@ fun LyricsImportSheet(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text("Open .lrc")
+                    Text("Text from .lrc")
                 }
 
                 Button(

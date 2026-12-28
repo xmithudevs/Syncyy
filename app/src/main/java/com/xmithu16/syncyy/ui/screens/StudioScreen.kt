@@ -1,11 +1,11 @@
 package com.xmithu16.syncyy.ui.screens
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -47,9 +47,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xmithu16.syncyy.R
+import com.xmithu16.syncyy.data.model.Singer
 import com.xmithu16.syncyy.data.model.TimingMode
 import com.xmithu16.syncyy.data.model.WordPointer
 import com.xmithu16.syncyy.data.model.isDuet
+import com.xmithu16.syncyy.ui.LoopRange
 import com.xmithu16.syncyy.ui.SyncyyUiState
 import com.xmithu16.syncyy.ui.components.GlassSurface
 import com.xmithu16.syncyy.ui.components.HomeGlassHost
@@ -73,6 +75,10 @@ fun StudioScreen(
     onOpenLineMenu: (Int) -> Unit,
     onOpenAbout: () -> Unit,
     onToggleGlass: () -> Unit,
+    loop: LoopRange,
+    onCycleLoop: () -> Unit,
+    stampFilter: Singer?,
+    onSetStampFilter: (Singer?) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
@@ -164,6 +170,41 @@ fun StudioScreen(
             onPickAudio = onPickAudio
         )
 
+        if (state.player.isLoaded || state.project.isDuet) {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (state.player.isLoaded) {
+                    FilterChip(
+                        selected = loop.startMs != null,
+                        onClick = onCycleLoop,
+                        label = {
+                            Text(
+                                when {
+                                    loop.startMs == null -> "Loop: set A"
+                                    loop.endMs == null -> "Loop: set B"
+                                    else -> "Looping, tap to clear"
+                                }
+                            )
+                        }
+                    )
+                }
+                if (state.project.isDuet) {
+                    listOf(null to "All", Singer.ONE to "Singer 1", Singer.TWO to "Singer 2", Singer.BOTH to "Both")
+                        .forEach { (singer, label) ->
+                            FilterChip(
+                                selected = stampFilter == singer,
+                                onClick = { onSetStampFilter(singer) },
+                                label = { Text(label) }
+                            )
+                        }
+                }
+            }
+        }
+
+        // Lyric tools appear once there are lyrics; the dock covers the empty state
+        if (state.project.lines.isNotEmpty()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -198,6 +239,7 @@ fun StudioScreen(
                 }
             }
         }
+        }
 
         if (state.project.lines.isEmpty()) {
             // Plain Material here: ported glass ignores scroll clipping
@@ -217,14 +259,6 @@ fun StudioScreen(
                     color = colors.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
-                Button(onClick = onPickAudio, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                    Icon(Icons.Rounded.MusicNote, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (state.player.isLoaded) "Change audio" else "Add audio")
-                }
-                OutlinedButton(onClick = onOpenLyricsSheet, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                    Text("Paste lyrics or open .lrc")
-                }
             }
         } else {
             Row(
@@ -261,6 +295,8 @@ fun StudioScreen(
                 selectedPointer = state.selectedPointer,
                 activePlaybackWordId = state.activePlaybackWordId,
                 activePlaybackLineId = state.activePlaybackLineId,
+                activeWordIds = state.activeWordIds,
+                activeLineIds = state.activeLineIds,
                 isPlaying = state.player.isPlaying,
                 onTapWord = onTapWord,
                 onLongPressWord = onLongPressWord,

@@ -20,6 +20,9 @@ object TtmlExporter {
             line to timing
         }
 
+        // Overlapping duet lines are written in time order
+        val ordered = if (project.isDuet) timedLines.sortedBy { it.second.beginMs } else timedLines
+
         val divBegin = timedLines.minOfOrNull { it.second.beginMs } ?: 0L
         val divEnd = timedLines.maxOfOrNull { it.second.endMs } ?: project.audioDurationMs.coerceAtLeast(0L)
 
@@ -60,7 +63,7 @@ object TtmlExporter {
         sb.appendLine("""    <div begin="${formatTtmlTime(divBegin)}" end="${formatTtmlTime(divEnd)}">""")
 
         var lineCounter = 1
-        timedLines.forEach { (line, lineTiming) ->
+        ordered.forEach { (line, lineTiming) ->
             val key = "L$lineCounter"
             lineCounter++
 

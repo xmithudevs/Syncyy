@@ -71,7 +71,9 @@ fun WordCardGrid(
     showWordTimes: Boolean = true,
     isDuet: Boolean = false,
     singerOne: String = "",
-    singerTwo: String = ""
+    singerTwo: String = "",
+    activeWordIds: Set<String> = emptySet(),
+    activeLineIds: Set<String> = emptySet()
 ) {
     val listState = rememberLazyListState()
     val haptics = LocalHapticFeedback.current
@@ -104,7 +106,7 @@ fun WordCardGrid(
             key = { _, line -> line.id }
         ) { lineIndex, line ->
             val lineTiming = balancedTimings[line.id]
-            val isActiveLine = line.id == activePlaybackLineId
+            val isActiveLine = line.id in activeLineIds
 
             Column(
                 modifier = Modifier
@@ -257,7 +259,7 @@ fun WordCardGrid(
                         line.words.forEachIndexed { wordIndex, word ->
                             val ptr = WordPointer(lineIndex, wordIndex)
                             val isSelected = selectedPointer == ptr
-                            val isPlaybackActive = word.id == activePlaybackWordId
+                            val isPlaybackActive = word.id in activeWordIds
                             val balancedWord = lineTiming?.words?.get(word.id)
 
                             WordCardChip(

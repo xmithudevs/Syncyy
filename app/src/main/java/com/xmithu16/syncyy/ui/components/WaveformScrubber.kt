@@ -46,6 +46,7 @@ fun WaveformScrubber(
     modifier: Modifier = Modifier
 ) {
     val activeColor = MaterialTheme.colorScheme.primary
+    val needleColor = MaterialTheme.colorScheme.onSurface
     val inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
     val bars = if (waveform.isEmpty()) List(72) { 0.22f } else waveform
     val progress = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
@@ -143,7 +144,7 @@ fun WaveformScrubber(
             if (isLoaded && durationMs > 0L) {
                 val headX = progress * size.width
                 drawLine(
-                    color = Color.White.copy(alpha = 0.9f),
+                    color = needleColor,
                     start = Offset(headX, 0f),
                     end = Offset(headX, size.height),
                     strokeWidth = 1.75.dp.toPx()

@@ -9,6 +9,7 @@ import com.xmithu16.syncyy.data.model.Singer
 import com.xmithu16.syncyy.data.model.TimingMode
 import com.xmithu16.syncyy.domain.LrcExporter
 import com.xmithu16.syncyy.domain.LyricsParser
+import com.xmithu16.syncyy.domain.SyncedImporter
 import com.xmithu16.syncyy.domain.TimingTools
 import com.xmithu16.syncyy.domain.TimingBalancer
 import com.xmithu16.syncyy.domain.TtmlExporter
@@ -131,5 +132,36 @@ class SyncyyDomainTests {
     fun `solo ttml has no agent attributes`() {
         val line = LyricLine(words = listOf(LyricWord(text = "solo", beginMs = 0L)))
         assertFalse(TtmlExporter.export(LyricProject(lines = listOf(line))).contains("ttm:agent="))
+    }
+
+    @Test
+    fun `duet singers keep overlapping timings`() {
+        val a = LyricLine(id = "a", words = listOf(LyricWord(id = "a1", text = "hi", beginMs = 1000L, endMs = 2000L)))
+        val b = LyricLine(
+            id = "b",
+            singer = Singer.TWO,
+            words = listOf(LyricWord(id = "b1", text = "yo", beginMs = 1200L, endMs = 1800L))
+        )
+        val result = TimingBalancer.balance(listOf(a, b), TimingMode.BALANCED, 5000L)
+        assertEquals(1200L, result["b"]!!.beginMs)
+        assertEquals(2000L, result["a"]!!.endMs)
+    }
+
+    @Test
+    fun `exported ttml and lrc can be opened again`() {
+        val line = LyricLine(
+            singer = Singer.TWO,
+            words = listOf(
+                LyricWord(text = "back", beginMs = 1000L, endMs = 1500L),
+                LyricWord(text = "again", beginMs = 1500L, endMs = 2000L)
+            )
+        )
+        val project = LyricProject(lines = listOf(line))
+        listOf(TtmlExporter.export(project), LrcExporter.export(project)).forEach { text ->
+            val opened = SyncedImporter.parse(text).single()
+            assertEquals(Singer.TWO, opened.singer)
+            assertEquals(listOf("back", "again"), opened.words.map { it.text })
+            assertEquals(listOf<Long?>(1000L, 1500L), opened.words.map { it.beginMs })
+        }
     }
 }

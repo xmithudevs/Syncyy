@@ -3,6 +3,7 @@ package com.xmithu16.syncyy.domain
 import com.xmithu16.syncyy.data.model.BalancedLineTiming
 import com.xmithu16.syncyy.data.model.BalancedWordTiming
 import com.xmithu16.syncyy.data.model.LyricLine
+import com.xmithu16.syncyy.data.model.Singer
 import com.xmithu16.syncyy.data.model.TimingMode
 import kotlin.math.max
 import kotlin.math.min
@@ -27,6 +28,19 @@ object TimingBalancer {
     const val DEFAULT_INSTRUMENTAL_DURATION_MS = 3000L
 
     fun balance(
+        lines: List<LyricLine>,
+        mode: TimingMode,
+        audioDurationMs: Long = 0L
+    ): Map<String, BalancedLineTiming> {
+        if (lines.none { it.singer == Singer.TWO }) return balanceTrack(lines, mode, audioDurationMs)
+        val (second, first) = lines.partition { it.singer == Singer.TWO && !it.isInstrumental }
+        val merged = balanceTrack(first, mode, audioDurationMs) + balanceTrack(second, mode, audioDurationMs)
+        return LinkedHashMap<String, BalancedLineTiming>().apply {
+            lines.forEach { line -> merged[line.id]?.let { put(line.id, it) } }
+        }
+    }
+
+    private fun balanceTrack(
         lines: List<LyricLine>,
         mode: TimingMode,
         audioDurationMs: Long = 0L

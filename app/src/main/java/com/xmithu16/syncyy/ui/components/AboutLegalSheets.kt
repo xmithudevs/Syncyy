@@ -38,15 +38,21 @@ internal enum class LegalDocType(val title: String, val body: String) {
             Effective Date: December 2026
             Developer: xMithu16
 
-            100% Offline & Local-First
-            Syncyy operates completely offline with zero backend servers, zero analytics, zero tracking SDKs, and zero telemetry.
+            Local-First
+            Syncing, preview, recording and export work offline. Syncyy has no backend servers, analytics or tracking.
+
+            AI Sync (optional)
+            If you use AI Sync, your audio file and lyrics are sent to Google's Gemini API using your own API key, under Google's terms.
+
+            Microphone
+            Used only while you record a sing-along take. The take stays on your device unless you share it.
 
             Data Storage
             • Imported audio URIs, lyric drafts, and project settings are stored locally on your device inside Syncyy's private app storage and DataStore.
             • Files you explicitly save or export (.json, .ttml, .xml) are written only to locations you choose via the Android Storage Access Framework (SAF).
 
             Permissions
-            Syncyy uses Android's Storage Access Framework so you grant access only to the specific files you pick. No broad storage scanning or network transmission occurs.
+            Files are accessed only when you pick them (or the backup folder you choose). Android's own cloud backup may include app data if you have it turned on.
         """.trimIndent()
     ),
     TERMS(
@@ -58,7 +64,7 @@ internal enum class LegalDocType(val title: String, val body: String) {
             By using Syncyy ("the App"), created by xMithu16, you agree to these Terms & Conditions.
 
             2. Permitted Use
-            Syncyy is provided as an offline creative tool for authoring Timed Text Markup Language (TTML) word-level lyrics. You agree not to use the App for unlawful distribution of copyrighted material.
+            Syncyy is provided as a creative tool for authoring Timed Text Markup Language (TTML) word-level lyrics. You agree not to use the App for unlawful distribution of copyrighted material.
 
             3. Local Data Responsibility
             While Syncyy includes automatic local draft saving, you are encouraged to export backups (.json or .ttml) of important projects. xMithu16 is not liable for data loss caused by device failure or uninstallation.

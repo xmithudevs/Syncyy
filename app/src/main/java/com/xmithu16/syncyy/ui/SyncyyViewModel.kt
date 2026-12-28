@@ -16,9 +16,13 @@ import com.xmithu16.syncyy.data.model.SavedSession
 import com.xmithu16.syncyy.data.model.Singer
 import com.xmithu16.syncyy.data.model.TimingMode
 import com.xmithu16.syncyy.data.model.WordPointer
+import com.xmithu16.syncyy.data.persistence.BackupData
+import com.xmithu16.syncyy.data.persistence.BackupStore
 import com.xmithu16.syncyy.data.persistence.ProjectRepository
 import com.xmithu16.syncyy.data.persistence.SyncyyPreferences
+import com.xmithu16.syncyy.domain.AlbumColor
 import com.xmithu16.syncyy.domain.GeminiAiSyncService
+import com.xmithu16.syncyy.domain.SyncedImporter
 import com.xmithu16.syncyy.domain.LrcExporter
 import com.xmithu16.syncyy.domain.LyricsParser
 import com.xmithu16.syncyy.domain.TimingTools
@@ -27,6 +31,7 @@ import com.xmithu16.syncyy.domain.TtmlExporter
 import com.xmithu16.syncyy.domain.WaveformExtractor
 import com.xmithu16.syncyy.player.AudioPlayerState
 import com.xmithu16.syncyy.player.SyncyyAudioPlayer
+import com.xmithu16.syncyy.player.TakeRecorder
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -35,6 +40,9 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -46,6 +54,14 @@ enum class SyncyyDestination {
     EXPORT
 }
 
+data class LoopRange(val startMs: Long? = null, val endMs: Long? = null)
+
+data class TakeState(
+    val recording: Boolean = false,
+    val playing: Boolean = false,
+    val hasTake: Boolean = false
+)
+
 data class SyncyyUiState(
     val project: LyricProject = LyricProject(),
     val player: AudioPlayerState = AudioPlayerState(),
@@ -55,6 +71,8 @@ data class SyncyyUiState(
     val selectedPointer: WordPointer? = null,
     val activePlaybackWordId: String? = null,
     val activePlaybackLineId: String? = null,
+    val activeWordIds: Set<String> = emptySet(),
+    val activeLineIds: Set<String> = emptySet(),
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
     val hasUnsavedChanges: Boolean = false,
@@ -128,21 +146,16 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
             audioDurationMs = effectiveDuration
         )
 
-        var activeLineId: String? = null
-        var activeWordId: String? = null
+        // Duets can have two lines singing at once
+        val activeLines = LinkedHashSet<String>()
+        val activeWords = LinkedHashSet<String>()
         val pos = player.positionMs
-
         if (player.isLoaded) {
             for ((lineId, lineTiming) in balanced) {
                 if (pos in lineTiming.beginMs..lineTiming.endMs) {
-                    activeLineId = lineId
-                    for ((wordId, wordTiming) in lineTiming.words) {
-                        if (pos in wordTiming.beginMs..wordTiming.endMs) {
-                            activeWordId = wordId
-                            break
-                        }
-                    }
-                    break
+                    activeLines += lineId
+                    lineTiming.words.entries.firstOrNull { pos in it.value.beginMs..it.value.endMs }
+                        ?.let { activeWords += it.key }
                 }
             }
         }
@@ -171,8 +184,10 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
             waveform = waveform,
             destination = destination,
             selectedPointer = selected,
-            activePlaybackWordId = activeWordId,
-            activePlaybackLineId = activeLineId,
+            activePlaybackWordId = activeWords.firstOrNull(),
+            activePlaybackLineId = activeLines.firstOrNull(),
+            activeWordIds = activeWords,
+            activeLineIds = activeLines,
             canUndo = undoStack.isNotEmpty(),
             canRedo = redoStack.isNotEmpty(),
             hasUnsavedChanges = hasUnsaved,
@@ -189,7 +204,35 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
         initialValue = SyncyyUiState()
     )
 
+    private val backup = BackupStore(application)
+    private val takes = TakeRecorder(application)
+
+    private val _loop = MutableStateFlow(LoopRange())
+    val loop: StateFlow<LoopRange> = _loop.asStateFlow()
+    private val _stampFilter = MutableStateFlow<Singer?>(null)
+    val stampFilter: StateFlow<Singer?> = _stampFilter.asStateFlow()
+    private val _albumColor = MutableStateFlow<Int?>(null)
+    val albumColor: StateFlow<Int?> = _albumColor.asStateFlow()
+    private val _take = MutableStateFlow(TakeState(hasTake = takes.file.exists()))
+    val take: StateFlow<TakeState> = _take.asStateFlow()
+    private var takeStartMs = 0L
+    private var heldWord: String? = null
+
     init {
+        viewModelScope.launch {
+            audioPlayer.state.collect { player ->
+                val range = _loop.value
+                val a = range.startMs
+                val b = range.endMs
+                if (player.isPlaying && a != null && b != null && player.positionMs >= b) audioPlayer.seekTo(a)
+            }
+        }
+        viewModelScope.launch {
+            _project.map { it.audioUri }.distinctUntilChanged().collect { uri ->
+                _loop.value = LoopRange()
+                _albumColor.value = uri?.let { AlbumColor.extract(getApplication(), Uri.parse(it)) }
+            }
+        }
         viewModelScope.launch {
             _sessions.value = repo.loadSessions()
             val saved = repo.loadDraft()
@@ -316,7 +359,7 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
     fun stampCurrentWord(): Boolean {
         val lines = _project.value.lines
         if (lines.isEmpty()) return false
-        val pointer = _selectedPointer.value ?: findFirstSelectableWord(lines) ?: return false
+        val pointer = _selectedPointer.value ?: buildStampPointers(lines).firstOrNull() ?: return false
         val nowMs = (audioPlayer.currentPositionMs() - uiState.value.preferences.stampOffsetMs).coerceAtLeast(0L)
 
         pushUndo()
@@ -336,7 +379,7 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         // Also close previous word's endMs if it was stamped right before this one
-        val flat = buildFlatPointers(updated)
+        val flat = buildStampPointers(updated)
         val curFlatIdx = flat.indexOf(pointer)
         if (curFlatIdx > 0) {
             val prevPtr = flat[curFlatIdx - 1]
@@ -382,11 +425,179 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
         return true
     }
 
+    /** Hold-to-stamp: press marks the start, release marks the end. */
+    fun stampPress() {
+        val pointer = _selectedPointer.value ?: buildStampPointers(_project.value.lines).firstOrNull() ?: return
+        heldWord = _project.value.lines.getOrNull(pointer.lineIndex)?.let { line ->
+            if (line.isInstrumental) line.id else line.words.getOrNull(pointer.wordIndex)?.id
+        }
+        stampCurrentWord()
+    }
+
+    fun stampRelease() {
+        val id = heldWord ?: return
+        heldWord = null
+        val now = (audioPlayer.currentPositionMs() - uiState.value.preferences.stampOffsetMs).coerceAtLeast(0L)
+        updateProject { project ->
+            project.copy(lines = project.lines.map { line ->
+                if (line.isInstrumental && line.id == id) {
+                    line.copy(instrumentalEndMs = now)
+                } else {
+                    line.copy(words = line.words.map { w ->
+                        if (w.id == id && w.beginMs != null && now > w.beginMs) w.copy(endMs = now) else w
+                    })
+                }
+            })
+        }
+    }
+
+    fun setStampFilter(singer: Singer?) {
+        _stampFilter.value = singer
+        val lines = _project.value.lines
+        val pointers = buildStampPointers(lines)
+        _selectedPointer.value = pointers.firstOrNull { ptr ->
+            val line = lines[ptr.lineIndex]
+            !line.isInstrumental && line.words.getOrNull(ptr.wordIndex)?.isStamped == false
+        } ?: pointers.firstOrNull()
+    }
+
+    private fun buildStampPointers(lines: List<LyricLine>): List<WordPointer> {
+        val singer = _stampFilter.value.takeIf { lines.any { it.singer != Singer.ONE } }
+        val all = buildFlatPointers(lines)
+        if (singer == null) return all
+        return all.filter { lines[it.lineIndex].singer == singer }.ifEmpty { all }
+    }
+
+    /** First tap sets A, second sets B, third clears. */
+    fun cycleLoop() {
+        val range = _loop.value
+        val now = audioPlayer.currentPositionMs()
+        _loop.value = when {
+            range.startMs == null -> LoopRange(startMs = now)
+            range.endMs == null && now > range.startMs + 300 -> range.copy(endMs = now)
+            else -> LoopRange()
+        }
+    }
+
+    // --- Sing-along ---
+
+    fun toggleRecording() {
+        if (_take.value.recording) {
+            stopRecording()
+            return
+        }
+        stopTakePlayback()
+        takeStartMs = audioPlayer.currentPositionMs()
+        if (takes.start()) {
+            _take.value = TakeState(recording = true)
+            audioPlayer.play()
+        } else {
+            _take.value = TakeState(hasTake = takes.file.exists())
+            _snackbarEvents.tryEmit("Couldn't start the microphone")
+        }
+    }
+
+    private fun stopRecording() {
+        if (!_take.value.recording) return
+        takes.stop()
+        audioPlayer.pause()
+        _take.value = TakeState(hasTake = takes.file.exists())
+    }
+
+    fun toggleTakePlayback() {
+        if (_take.value.playing) {
+            stopTakePlayback()
+            return
+        }
+        audioPlayer.seekTo(takeStartMs)
+        if (takes.play { stopTakePlayback() }) {
+            _take.value = TakeState(hasTake = true, playing = true)
+            audioPlayer.play()
+        }
+    }
+
+    private fun stopTakePlayback() {
+        if (!_take.value.playing) return
+        takes.stopPlayback()
+        audioPlayer.pause()
+        _take.value = TakeState(hasTake = takes.file.exists())
+    }
+
+    fun takeFile(): File = takes.file
+
+    fun stopSingAlong() {
+        stopRecording()
+        stopTakePlayback()
+    }
+
+    // --- Open synced files and backups ---
+
+    fun importSyncedUri(uri: Uri) {
+        viewModelScope.launch {
+            repo.readTextFromUri(uri)
+                .mapCatching { SyncedImporter.parse(it) }
+                .onSuccess { lines ->
+                    if (lines.isEmpty()) {
+                        _snackbarEvents.tryEmit("No timed lyrics found in that file")
+                    } else {
+                        pushUndo()
+                        updateProject { it.copy(lines = lines) }
+                        _selectedPointer.value = findFirstSelectableWord(lines)
+                        _snackbarEvents.tryEmit("Opened ${lines.size} timed lines")
+                    }
+                }
+                .onFailure { _snackbarEvents.tryEmit("Couldn't read that TTML / LRC file") }
+        }
+    }
+
+    fun chooseBackupFolder(uri: Uri) {
+        viewModelScope.launch {
+            runCatching {
+                getApplication<Application>().contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+            }
+            // Bring back an existing backup before anything can overwrite it
+            backup.read(uri).onSuccess { data ->
+                data?.let { restore(it) }
+                repo.updatePreferences { it.copy(backupFolder = uri.toString()) }
+                backup.write(uri, BackupData(_project.value, _sessions.value))
+                    .onSuccess {
+                        _snackbarEvents.tryEmit(if (data == null) "Auto backup is on" else "Backup restored, auto backup is on")
+                    }
+                    .onFailure { _snackbarEvents.tryEmit("Couldn't write to that folder") }
+            }.onFailure {
+                _snackbarEvents.tryEmit("The backup in that folder can't be read, so it was left untouched")
+            }
+        }
+    }
+
+    private suspend fun restore(data: BackupData) {
+        val known = _sessions.value.map { it.id }.toSet()
+        data.sessions.filter { it.id !in known }.forEach { _sessions.value = repo.upsertSession(it) }
+        val draft = data.draft
+        if (_project.value.lines.isEmpty() && draft != null && draft.lines.isNotEmpty()) {
+            _project.value = draft
+            _selectedPointer.value = findFirstSelectableWord(draft.lines)
+            repo.saveDraft(draft)
+        }
+    }
+
+    private suspend fun backUp() {
+        val folder = uiState.value.preferences.backupFolder
+        if (folder.isBlank()) return
+        if (_project.value.lines.isEmpty() && _sessions.value.isEmpty()) return
+        backup.write(Uri.parse(folder), BackupData(_project.value, _sessions.value))
+            .onFailure { _snackbarEvents.tryEmit("Auto backup failed. Pick the folder again in Settings") }
+    }
+
     fun undo() {
         val stack = _undoStack.value
         if (stack.isEmpty()) return
         val previous = stack.last()
         _undoStack.value = stack.dropLast(1)
+        _redoStack.value = _redoStack.value + listOf(_project.value.lines)
         updateProject { it.copy(lines = previous) }
         val cur = _selectedPointer.value
         if (cur != null) {
@@ -760,6 +971,7 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             _sessions.value = repo.upsertSession(session)
             _hasUnsavedChanges.value = false
+            backUp()
             _snackbarEvents.tryEmit(if (isDraft) "Saved to Drafts" else "Saved \"$resolvedName\"")
         }
     }
@@ -787,6 +999,7 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
     fun deleteSession(sessionId: String) {
         viewModelScope.launch {
             _sessions.value = repo.deleteSession(sessionId)
+            backUp()
             _snackbarEvents.tryEmit("Session deleted")
         }
     }
@@ -800,6 +1013,8 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
         autoSaveJob = viewModelScope.launch {
             delay(350L)
             repo.saveDraft(project)
+            delay(1500L)
+            backUp()
         }
     }
 
@@ -838,6 +1053,7 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
 
     override fun onCleared() {
         super.onCleared()
+        takes.release()
         audioPlayer.release()
     }
 }

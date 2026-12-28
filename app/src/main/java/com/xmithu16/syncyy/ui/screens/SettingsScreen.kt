@@ -64,6 +64,8 @@ fun SettingsScreen(
     onSaveGeminiApiKey: (String) -> Unit,
     onShiftTimings: (Long) -> Unit,
     onClearTimings: () -> Unit,
+    onChooseBackupFolder: () -> Unit,
+    onReplayIntro: () -> Unit,
     onClose: () -> Unit
 ) {
     var apiKey by remember(prefs.geminiApiKey) { mutableStateOf(prefs.geminiApiKey) }
@@ -156,8 +158,26 @@ fun SettingsScreen(
                     SwitchRow("Keep screen on", "No dimming while you sync", prefs.keepScreenOn) { on ->
                         onUpdate { it.copy(keepScreenOn = on) }
                     }
-                    SwitchRow("Intro animation", "Logo animation on launch", prefs.introAnimation) { on ->
-                        onUpdate { it.copy(introAnimation = on) }
+                    SwitchRow("Hold to stamp", "Press when a word starts, let go when it ends", prefs.holdToStamp) { on ->
+                        onUpdate { it.copy(holdToStamp = on) }
+                    }
+                }
+
+                SectionCard("Auto backup") {
+                    Text(
+                        if (prefs.backupFolder.isBlank()) {
+                            "Pick a folder and your projects are copied there as you work. They survive uninstalling; pick the same folder again to restore."
+                        } else {
+                            "On. After reinstalling, pick the same folder to restore. Audio files may need to be added again."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant
+                    )
+                    Button(onClick = onChooseBackupFolder) {
+                        Text(if (prefs.backupFolder.isBlank()) "Choose folder" else "Change folder")
+                    }
+                    if (prefs.backupFolder.isNotBlank()) {
+                        TextButton(onClick = { onUpdate { it.copy(backupFolder = "") } }) { Text("Turn off") }
                     }
                 }
 
@@ -217,6 +237,11 @@ fun SettingsScreen(
                     LegalRow(Icons.Rounded.Copyright, "Copyright", "© 2026 xMithu16") { legalDoc = LegalDocType.COPYRIGHT }
                     LegalRow(Icons.Rounded.PrivacyTip, "Privacy Policy", "How your data is handled") { legalDoc = LegalDocType.PRIVACY }
                     LegalRow(Icons.Rounded.Description, "Terms & Conditions", "Usage terms") { legalDoc = LegalDocType.TERMS }
+                }
+
+                SectionCard("Developer options") {
+                    Text("For testing", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                    OutlinedButton(onClick = onReplayIntro) { Text("Replay intro screens") }
                 }
             }
         }

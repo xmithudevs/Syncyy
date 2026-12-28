@@ -14,6 +14,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -38,6 +39,7 @@ import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Redo
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.TouchApp
@@ -49,6 +51,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -81,6 +87,11 @@ fun DynamicDock(
     onStamp: () -> Unit,
     onRestamp: () -> Unit,
     onUndo: () -> Unit,
+    canRedo: Boolean,
+    onRedo: () -> Unit,
+    holdToStamp: Boolean,
+    onStampPress: () -> Unit,
+    onStampRelease: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onRestartPlayback: () -> Unit,
     onCycleSpeed: () -> Unit,
@@ -160,6 +171,14 @@ fun DynamicDock(
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onUndo()
                                 },
+                                canRedo = canRedo,
+                                onRedo = onRedo,
+                                holdToStamp = holdToStamp,
+                                onStampPress = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onStampPress()
+                                },
+                                onStampRelease = onStampRelease,
                                 onRestamp = {
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                     onRestamp()
@@ -219,12 +238,20 @@ private fun StudioStampDeck(
     onTogglePlayPause: () -> Unit,
     onUndo: () -> Unit,
     onRestamp: () -> Unit,
-    onStamp: () -> Unit
+    onStamp: () -> Unit,
+    canRedo: Boolean,
+    onRedo: () -> Unit,
+    holdToStamp: Boolean,
+    onStampPress: () -> Unit,
+    onStampRelease: () -> Unit
 ) {
+    var held by remember { mutableStateOf(false) }
+    val press by rememberUpdatedState(onStampPress)
+    val release by rememberUpdatedState(onStampRelease)
     val stampInteraction = remember { MutableInteractionSource() }
     val isPressed by stampInteraction.collectIsPressedAsState()
     val stampScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.94f else 1f,
+        targetValue = if (isPressed || held) 0.94f else 1f,
         animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
         label = "StampScale"
     )
@@ -232,7 +259,7 @@ private fun StudioStampDeck(
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         // Play / Pause circular pill
         Surface(
@@ -269,6 +296,22 @@ private fun StudioStampDeck(
             )
         }
 
+        IconButton(
+            onClick = onRedo,
+            enabled = canRedo,
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f))
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Redo,
+                contentDescription = "Redo",
+                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (canRedo) 1f else 0.35f),
+                modifier = Modifier.size(20.dp)
+            )
+        }
+
         // Re-stamp button
         IconButton(
             onClick = onRestamp,
@@ -285,10 +328,8 @@ private fun StudioStampDeck(
             )
         }
 
-        // Ergonomic large STAMP pill
+        // Ergonomic large STAMP pill: tap, or press and hold in hold mode
         Surface(
-            onClick = onStamp,
-            interactionSource = stampInteraction,
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -299,6 +340,25 @@ private fun StudioStampDeck(
                     scaleX = stampScale
                     scaleY = stampScale
                 }
+                .clip(RoundedCornerShape(24.dp))
+                .then(
+                    if (holdToStamp) {
+                        Modifier.pointerInput(Unit) {
+                            detectTapGestures(onPress = {
+                                held = true
+                                press()
+                                try {
+                                    tryAwaitRelease()
+                                } finally {
+                                    held = false
+                                    release()
+                                }
+                            })
+                        }
+                    } else {
+                        Modifier.clickable(interactionSource = stampInteraction, indication = null, onClick = onStamp)
+                    }
+                )
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -312,7 +372,7 @@ private fun StudioStampDeck(
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "STAMP",
+                    text = if (holdToStamp) "HOLD" else "STAMP",
                     style = MaterialTheme.typography.labelLarge.copy(
                         fontWeight = FontWeight.Bold
                     )

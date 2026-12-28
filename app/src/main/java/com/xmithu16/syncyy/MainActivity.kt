@@ -1,6 +1,8 @@
 package com.xmithu16.syncyy
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
@@ -15,6 +17,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.hapticfeedback.HapticFeedback
@@ -47,7 +52,7 @@ import com.xmithu16.syncyy.ui.screens.SettingsScreen
 import com.xmithu16.syncyy.ui.components.DynamicDock
 import com.xmithu16.syncyy.ui.components.LyricsImportSheet
 import com.xmithu16.syncyy.ui.components.SessionsDrawerSheet
-import com.xmithu16.syncyy.ui.components.StartSplashOverlay
+import com.xmithu16.syncyy.ui.screens.OnboardingScreen
 import com.xmithu16.syncyy.ui.components.UnsavedChangesDialog
 import com.xmithu16.syncyy.ui.components.WordEditSheet
 import com.xmithu16.syncyy.ui.screens.ExportScreen
@@ -66,8 +71,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        runCatching { startService(Intent(this, SessionCleanupService::class.java)) }
-
         setContent {
             val state by viewModel.uiState.collectAsState()
             val prefs = state.preferences
@@ -90,7 +93,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            SyncyyTheme(theme = prefs.theme, mode = prefs.themeMode) {
+            val loop by viewModel.loop.collectAsState()
+            val stampFilter by viewModel.stampFilter.collectAsState()
+            val albumColor by viewModel.albumColor.collectAsState()
+            val take by viewModel.take.collectAsState()
+
+            SyncyyTheme(theme = prefs.theme, mode = prefs.themeMode, albumColor = albumColor?.let { Color(it) }) {
               CompositionLocalProvider(
                 LocalHapticFeedback provides haptics,
                 LocalGlassSettings provides GlassSettings(
@@ -105,7 +113,6 @@ class MainActivity : ComponentActivity() {
                 var showLyricsSheet by remember { mutableStateOf(false) }
                 var editingPointer by remember { mutableStateOf<WordPointer?>(null) }
                 var showAboutSheet by remember { mutableStateOf(false) }
-                var showStartSplash by remember { mutableStateOf(true) }
                 var showGeminiKeyPrompt by remember { mutableStateOf(false) }
                 // null = hidden, true = triggered by Back (exit app), false = triggered by "+" New Session
                 var pendingUnsavedExit by remember { mutableStateOf<Boolean?>(null) }
@@ -137,6 +144,42 @@ class MainActivity : ComponentActivity() {
                     contract = ActivityResultContracts.CreateDocument("application/octet-stream")
                 ) { uri ->
                     uri?.let { viewModel.exportLrc(it) }
+                }
+
+                val syncedPicker = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.OpenDocument()
+                ) { uri ->
+                    uri?.let { viewModel.importSyncedUri(it) }
+                }
+
+                val backupFolderPicker = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.OpenDocumentTree()
+                ) { uri ->
+                    uri?.let { viewModel.chooseBackupFolder(it) }
+                }
+
+                val micPermission = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.RequestPermission()
+                ) { granted ->
+                    if (granted) {
+                        viewModel.toggleRecording()
+                    } else {
+                        scope.launch { snackbarHostState.showSnackbar("Microphone permission is needed to record") }
+                    }
+                }
+
+                val shareTake = {
+                    val uri = FileProvider.getUriForFile(this@MainActivity, "${packageName}.fileprovider", viewModel.takeFile())
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = "audio/mp4"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivity(Intent.createChooser(intent, "Share your take"))
+                }
+
+                LaunchedEffect(state.destination) {
+                    if (state.destination != SyncyyDestination.PREVIEW) viewModel.stopSingAlong()
                 }
 
                 val jsonSaveCreator = rememberLauncherForActivityResult(
@@ -261,12 +304,25 @@ class MainActivity : ComponentActivity() {
                                             onOpenAbout = { showAboutSheet = true },
                                             onToggleGlass = {
                                                 viewModel.updatePreferences { it.copy(glassEnabled = !it.glassEnabled) }
-                                            }
+                                            },
+                                            loop = loop,
+                                            onCycleLoop = { viewModel.cycleLoop() },
+                                            stampFilter = stampFilter,
+                                            onSetStampFilter = { viewModel.setStampFilter(it) }
                                         )
 
                                     SyncyyDestination.PREVIEW -> KaraokePreviewScreen(
                                         state = state,
-                                        onSeek = { viewModel.seekTo(it) }
+                                        onSeek = { viewModel.seekTo(it) },
+                                        take = take,
+                                        onRecord = {
+                                            val granted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+                                                PackageManager.PERMISSION_GRANTED
+                                            if (granted) viewModel.toggleRecording()
+                                            else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                                        },
+                                        onPlayTake = { viewModel.toggleTakePlayback() },
+                                        onShareTake = shareTake
                                     )
 
                                     SyncyyDestination.EXPORT -> ExportScreen(
@@ -303,6 +359,11 @@ class MainActivity : ComponentActivity() {
                             onStamp = { viewModel.stampCurrentWord() },
                             onRestamp = { viewModel.restampSelectedWord() },
                             onUndo = { viewModel.undo() },
+                            canRedo = state.canRedo,
+                            onRedo = { viewModel.redo() },
+                            holdToStamp = prefs.holdToStamp,
+                            onStampPress = { viewModel.stampPress() },
+                            onStampRelease = { viewModel.stampRelease() },
                             onTogglePlayPause = { viewModel.togglePlayPause() },
                             onRestartPlayback = { viewModel.seekTo(0L) },
                             onCycleSpeed = cycleSpeed,
@@ -325,7 +386,8 @@ class MainActivity : ComponentActivity() {
                         onImportText = { viewModel.importLyricsText(it) },
                         onPickLrcFile = {
                             lrcPicker.launch(arrayOf("text/*", "application/octet-stream", "*/*"))
-                        }
+                        },
+                        onPickSyncedFile = { syncedPicker.launch(arrayOf("*/*")) }
                     )
                 }
 
@@ -361,6 +423,11 @@ class MainActivity : ComponentActivity() {
                         onSaveGeminiApiKey = { viewModel.setGeminiApiKey(it) },
                         onShiftTimings = { viewModel.shiftAllTimings(it) },
                         onClearTimings = { viewModel.clearAllTimings() },
+                        onChooseBackupFolder = { backupFolderPicker.launch(null) },
+                        onReplayIntro = {
+                            showAboutSheet = false
+                            viewModel.updatePreferences { it.copy(onboardingSeen = false) }
+                        },
                         onClose = { showAboutSheet = false }
                     )
                 }
@@ -434,9 +501,12 @@ class MainActivity : ComponentActivity() {
                     )
                 }
 
-                if (showStartSplash && prefs.introAnimation) {
-                    StartSplashOverlay(
-                        onFinished = { showStartSplash = false }
+                if (!prefs.loaded) {
+                    // Settings load in a blink; avoid flashing the wrong screen
+                    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {}
+                } else if (!prefs.onboardingSeen) {
+                    OnboardingScreen(
+                        onDone = { viewModel.updatePreferences { it.copy(onboardingSeen = true) } }
                     )
                 }
               }
@@ -444,9 +514,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStop() {
+        super.onStop()
+        viewModel.stopSingAlong()
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
             val state = viewModel.uiState.value
+            if (!state.preferences.onboardingSeen) return super.dispatchKeyEvent(event)
             when (event.keyCode) {
                 KeyEvent.KEYCODE_SPACE -> {
                     if (state.player.isLoaded) {

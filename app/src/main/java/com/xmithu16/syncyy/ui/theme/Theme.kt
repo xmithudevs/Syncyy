@@ -22,7 +22,7 @@ import com.xmithu16.syncyy.data.persistence.ThemeMode
 data class Accents(val dark: List<Color>, val light: List<Color>)
 
 fun accentsFor(theme: AppTheme): Accents = when (theme) {
-    AppTheme.OBSIDIAN, AppTheme.DYNAMIC -> Accents(
+    AppTheme.OBSIDIAN, AppTheme.DYNAMIC, AppTheme.ALBUM -> Accents(
         listOf(MintAccent, IrisSecondary, AmberTertiary),
         listOf(Color(0xFF4F46E5), Color(0xFF047857), Color(0xFFB45309))
     )
@@ -44,8 +44,18 @@ fun accentsFor(theme: AppTheme): Accents = when (theme) {
     )
 }
 
-private fun schemeFor(theme: AppTheme, dark: Boolean): ColorScheme {
-    val accents = accentsFor(theme)
+private fun schemeFor(theme: AppTheme, dark: Boolean, albumColor: Color?): ColorScheme {
+    // Without cover art the album theme falls back to Obsidian
+    val accents = if (theme == AppTheme.ALBUM && albumColor != null) {
+        val soft = lerp(albumColor, Color.White, 0.45f)
+        val deep = lerp(albumColor, Color.Black, 0.4f)
+        Accents(
+            listOf(soft, lerp(soft, IrisSecondary, 0.5f), lerp(soft, AmberTertiary, 0.5f)),
+            listOf(deep, lerp(deep, Color(0xFF047857), 0.5f), lerp(deep, Color(0xFFB45309), 0.5f))
+        )
+    } else {
+        accentsFor(theme)
+    }
     val (primary, secondary, tertiary) = if (dark) accents.dark else accents.light
     return if (dark) {
         darkColorScheme(
@@ -111,6 +121,7 @@ fun isDarkFor(mode: ThemeMode): Boolean = when (mode) {
 fun SyncyyTheme(
     theme: AppTheme = AppTheme.OBSIDIAN,
     mode: ThemeMode = ThemeMode.DARK,
+    albumColor: Color? = null,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
@@ -128,7 +139,7 @@ fun SyncyyTheme(
             dynamicLightColorScheme(context)
         }
     } else {
-        schemeFor(theme, dark)
+        schemeFor(theme, dark, albumColor)
     }
     if (mode == ThemeMode.AMOLED) {
         colorScheme = colorScheme.copy(

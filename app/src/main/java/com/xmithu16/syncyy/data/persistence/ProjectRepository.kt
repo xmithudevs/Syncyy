@@ -29,6 +29,7 @@ enum class AppTheme(val label: String) {
     SUNSET("Sunset"),
     OCEAN("Ocean"),
     SAKURA("Sakura"),
+    ALBUM("Album art"),
     DYNAMIC("Wallpaper")
 }
 
@@ -52,7 +53,10 @@ data class SyncyyPreferences(
     val themeMode: ThemeMode = ThemeMode.DARK,
     val hapticsEnabled: Boolean = true,
     val keepScreenOn: Boolean = false,
-    val introAnimation: Boolean = true,
+    val onboardingSeen: Boolean = false,
+    val holdToStamp: Boolean = false,
+    val backupFolder: String = "",
+    val loaded: Boolean = false,
     val stampOffsetMs: Int = 0,
     val karaokeTextScale: Float = 1f,
     val showWordTimes: Boolean = true
@@ -85,7 +89,9 @@ class ProjectRepository(private val context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val HAPTICS = booleanPreferencesKey("haptics")
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
-        val INTRO_ANIMATION = booleanPreferencesKey("intro_animation")
+        val ONBOARDING_SEEN = booleanPreferencesKey("onboarding_seen")
+        val HOLD_TO_STAMP = booleanPreferencesKey("hold_to_stamp")
+        val BACKUP_FOLDER = stringPreferencesKey("backup_folder")
         val STAMP_OFFSET = intPreferencesKey("stamp_offset_ms")
         val KARAOKE_SCALE = floatPreferencesKey("karaoke_text_scale")
         val SHOW_WORD_TIMES = booleanPreferencesKey("show_word_times")
@@ -109,7 +115,10 @@ class ProjectRepository(private val context: Context) {
             themeMode = enumOr(prefs[Keys.THEME_MODE], d.themeMode),
             hapticsEnabled = prefs[Keys.HAPTICS] ?: d.hapticsEnabled,
             keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: d.keepScreenOn,
-            introAnimation = prefs[Keys.INTRO_ANIMATION] ?: d.introAnimation,
+            onboardingSeen = prefs[Keys.ONBOARDING_SEEN] ?: false,
+            holdToStamp = prefs[Keys.HOLD_TO_STAMP] ?: false,
+            backupFolder = prefs[Keys.BACKUP_FOLDER] ?: "",
+            loaded = true,
             stampOffsetMs = prefs[Keys.STAMP_OFFSET] ?: d.stampOffsetMs,
             karaokeTextScale = prefs[Keys.KARAOKE_SCALE] ?: d.karaokeTextScale,
             showWordTimes = prefs[Keys.SHOW_WORD_TIMES] ?: d.showWordTimes
@@ -133,7 +142,9 @@ class ProjectRepository(private val context: Context) {
             prefs[Keys.THEME_MODE] = next.themeMode.name
             prefs[Keys.HAPTICS] = next.hapticsEnabled
             prefs[Keys.KEEP_SCREEN_ON] = next.keepScreenOn
-            prefs[Keys.INTRO_ANIMATION] = next.introAnimation
+            prefs[Keys.ONBOARDING_SEEN] = next.onboardingSeen
+            prefs[Keys.HOLD_TO_STAMP] = next.holdToStamp
+            prefs[Keys.BACKUP_FOLDER] = next.backupFolder
             prefs[Keys.STAMP_OFFSET] = next.stampOffsetMs
             prefs[Keys.KARAOKE_SCALE] = next.karaokeTextScale
             prefs[Keys.SHOW_WORD_TIMES] = next.showWordTimes
