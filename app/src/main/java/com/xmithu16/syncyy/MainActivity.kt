@@ -505,9 +505,12 @@ class MainActivity : ComponentActivity() {
                     // Settings load in a blink; avoid flashing the wrong screen
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {}
                 } else if (!prefs.onboardingSeen) {
-                    OnboardingScreen(
-                        onDone = { viewModel.updatePreferences { it.copy(onboardingSeen = true) } }
-                    )
+                    // Surface stops taps reaching the screen underneath
+                    Surface(Modifier.fillMaxSize()) {
+                        OnboardingScreen(
+                            onDone = { viewModel.updatePreferences { it.copy(onboardingSeen = true) } }
+                        )
+                    }
                 }
               }
             }
