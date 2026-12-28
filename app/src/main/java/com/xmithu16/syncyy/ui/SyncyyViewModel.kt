@@ -676,7 +676,7 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setGeminiApiKey(apiKey: String) {
         viewModelScope.launch {
-            repo.setGeminiApiKey(apiKey)
+            repo.updatePreferences { it.copy(geminiApiKey = apiKey) }
             _snackbarEvents.tryEmit("Gemini API key saved")
         }
     }
