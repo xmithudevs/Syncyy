@@ -16,6 +16,14 @@ enum class LineRole {
     INSTRUMENTAL
 }
 
+/** Who sings a line in a duet. */
+@Serializable
+enum class Singer {
+    ONE,
+    TWO,
+    BOTH
+}
+
 @Serializable
 data class LyricWord(
     val id: String = UUID.randomUUID().toString(),
@@ -33,7 +41,8 @@ data class LyricLine(
     val words: List<LyricWord> = emptyList(),
     val role: LineRole = LineRole.MAIN,
     val instrumentalBeginMs: Long? = null,
-    val instrumentalEndMs: Long? = null
+    val instrumentalEndMs: Long? = null,
+    val singer: Singer = Singer.ONE
 ) {
     val isInstrumental: Boolean
         get() = role == LineRole.INSTRUMENTAL
@@ -46,7 +55,9 @@ data class LyricLine(
 data class ProjectMetadata(
     val title: String = "Untitled Track",
     val artist: String = "",
-    val language: String = "en"
+    val language: String = "en",
+    val singerOne: String = "",
+    val singerTwo: String = ""
 )
 
 @Serializable
@@ -60,6 +71,9 @@ data class LyricProject(
     val timingMode: TimingMode = TimingMode.BALANCED,
     val updatedAtEpochMs: Long = System.currentTimeMillis()
 )
+
+val LyricProject.isDuet: Boolean
+    get() = lines.any { !it.isInstrumental && it.singer != Singer.ONE }
 
 data class WordPointer(
     val lineIndex: Int,

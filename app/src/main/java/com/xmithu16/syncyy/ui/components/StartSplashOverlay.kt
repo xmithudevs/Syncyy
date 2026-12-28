@@ -61,7 +61,7 @@ fun StartSplashOverlay(
         contentAlignment = Alignment.Center
     ) {
         Image(
-            painter = painterResource(id = R.drawable.syncyy_logo),
+            painter = painterResource(id = R.drawable.syncyy_mark),
             contentDescription = "Syncyy Logo",
             contentScale = ContentScale.Crop,
             modifier = Modifier

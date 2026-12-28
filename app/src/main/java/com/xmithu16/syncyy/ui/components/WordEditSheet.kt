@@ -1,5 +1,7 @@
 package com.xmithu16.syncyy.ui.components
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -41,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.xmithu16.syncyy.data.model.LineRole
+import com.xmithu16.syncyy.data.model.Singer
 import com.xmithu16.syncyy.data.model.LyricLine
 import com.xmithu16.syncyy.data.model.WordPointer
 
@@ -59,7 +62,8 @@ fun WordEditSheet(
     onDeleteWord: (WordPointer) -> Unit,
     onSetLineRole: (Int, LineRole) -> Unit,
     onAddInstrumentalAfter: (Int) -> Unit,
-    onDeleteLine: (Int) -> Unit
+    onDeleteLine: (Int) -> Unit,
+    onSetSinger: (Int, Singer) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val word = line.words.getOrNull(pointer.wordIndex)
@@ -74,6 +78,7 @@ fun WordEditSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -234,6 +239,27 @@ fun WordEditSheet(
                             )
                         }
                     )
+                }
+            }
+
+            if (!line.isInstrumental) {
+                Text("Duet: who sings this line?", style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Singer.entries.forEach { singer ->
+                        FilterChip(
+                            selected = line.singer == singer,
+                            onClick = { onSetSinger(pointer.lineIndex, singer) },
+                            label = {
+                                Text(
+                                    when (singer) {
+                                        Singer.ONE -> "Singer 1"
+                                        Singer.TWO -> "Singer 2"
+                                        Singer.BOTH -> "Both"
+                                    }
+                                )
+                            }
+                        )
+                    }
                 }
             }
 

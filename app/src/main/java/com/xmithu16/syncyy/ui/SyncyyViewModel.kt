@@ -13,12 +13,15 @@ import com.xmithu16.syncyy.data.model.LyricProject
 import com.xmithu16.syncyy.data.model.LyricWord
 import com.xmithu16.syncyy.data.model.ProjectMetadata
 import com.xmithu16.syncyy.data.model.SavedSession
+import com.xmithu16.syncyy.data.model.Singer
 import com.xmithu16.syncyy.data.model.TimingMode
 import com.xmithu16.syncyy.data.model.WordPointer
 import com.xmithu16.syncyy.data.persistence.ProjectRepository
 import com.xmithu16.syncyy.data.persistence.SyncyyPreferences
 import com.xmithu16.syncyy.domain.GeminiAiSyncService
+import com.xmithu16.syncyy.domain.LrcExporter
 import com.xmithu16.syncyy.domain.LyricsParser
+import com.xmithu16.syncyy.domain.TimingTools
 import com.xmithu16.syncyy.domain.TimingBalancer
 import com.xmithu16.syncyy.domain.TtmlExporter
 import com.xmithu16.syncyy.domain.WaveformExtractor
@@ -314,7 +317,7 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
         val lines = _project.value.lines
         if (lines.isEmpty()) return false
         val pointer = _selectedPointer.value ?: findFirstSelectableWord(lines) ?: return false
-        val nowMs = audioPlayer.currentPositionMs()
+        val nowMs = (audioPlayer.currentPositionMs() - uiState.value.preferences.stampOffsetMs).coerceAtLeast(0L)
 
         pushUndo()
         val updated = lines.toMutableList()
@@ -363,7 +366,7 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
     fun restampSelectedWord(): Boolean {
         val lines = _project.value.lines
         val pointer = _selectedPointer.value ?: return false
-        val nowMs = audioPlayer.currentPositionMs()
+        val nowMs = (audioPlayer.currentPositionMs() - uiState.value.preferences.stampOffsetMs).coerceAtLeast(0L)
         pushUndo()
         val updated = lines.toMutableList()
         val line = updated.getOrNull(pointer.lineIndex) ?: return false
@@ -401,16 +404,46 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
             TimingMode.BALANCED
         }
         updateProject { it.copy(timingMode = next) }
-        viewModelScope.launch { repo.setDefaultTimingMode(next) }
+        viewModelScope.launch { repo.updatePreferences { it.copy(defaultTimingMode = next) } }
         _snackbarEvents.tryEmit(
             if (next == TimingMode.BALANCED) "Anti-jump Balanced mode enabled"
             else "Strict raw timing mode enabled"
         )
     }
 
-    fun setVolumeKeysEnabled(enabled: Boolean) {
-        viewModelScope.launch { repo.setVolumeKeysEnabled(enabled) }
+    fun updatePreferences(transform: (SyncyyPreferences) -> SyncyyPreferences) {
+        viewModelScope.launch { repo.updatePreferences(transform) }
     }
+
+    fun setLineSinger(lineIndex: Int, singer: Singer) {
+        pushUndo()
+        modifyLine(lineIndex) { it.copy(singer = singer) }
+    }
+
+    fun shiftAllTimings(deltaMs: Long) {
+        if (_project.value.lines.isEmpty()) return
+        pushUndo()
+        updateProject { it.copy(lines = TimingTools.shift(it.lines, deltaMs)) }
+        _snackbarEvents.tryEmit("Shifted all stamps by ${if (deltaMs > 0) "+" else ""}$deltaMs ms")
+    }
+
+    fun clearAllTimings() {
+        if (_project.value.lines.isEmpty()) return
+        pushUndo()
+        updateProject { it.copy(lines = TimingTools.clear(it.lines)) }
+        _selectedPointer.value = findFirstSelectableWord(_project.value.lines)
+        _snackbarEvents.tryEmit("Cleared all stamps (Undo brings them back)")
+    }
+
+    fun exportLrc(uri: Uri) {
+        viewModelScope.launch {
+            repo.exportTextToUri(uri, LrcExporter.export(_project.value))
+                .onSuccess { _snackbarEvents.tryEmit("Exported LRC successfully") }
+                .onFailure { _snackbarEvents.tryEmit("Failed to export LRC") }
+        }
+    }
+
+    fun lrcText(): String = LrcExporter.export(_project.value)
 
     // --- Inline Word & Line Editing ---
 
@@ -639,10 +672,6 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
         _redoStack.value = stack.dropLast(1)
         _undoStack.value = _undoStack.value + listOf(_project.value.lines)
         updateProject { it.copy(lines = next) }
-    }
-
-    fun setAppleMusicBetaStyle(enabled: Boolean) {
-        viewModelScope.launch { repo.setAppleMusicBetaStyle(enabled) }
     }
 
     fun setGeminiApiKey(apiKey: String) {

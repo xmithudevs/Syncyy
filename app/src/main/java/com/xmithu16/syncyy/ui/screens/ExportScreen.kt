@@ -5,6 +5,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,6 +23,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -31,14 +35,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xmithu16.syncyy.data.model.ProjectMetadata
 import com.xmithu16.syncyy.data.model.TimingMode
+import com.xmithu16.syncyy.data.model.isDuet
+import com.xmithu16.syncyy.ui.components.SectionCard
 import com.xmithu16.syncyy.ui.SyncyyUiState
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ExportScreen(
     state: SyncyyUiState,
@@ -46,10 +55,15 @@ fun ExportScreen(
     onToggleTimingMode: () -> Unit,
     onSaveProjectJson: () -> Unit,
     onLoadProjectJson: () -> Unit,
+    onSaveLrc: () -> Unit,
+    lrcText: () -> String,
     modifier: Modifier = Modifier
 ) {
     val meta = state.project.metadata
     val isBalanced = state.project.timingMode == TimingMode.BALANCED
+
+    val clipboard = LocalClipboardManager.current
+    val progress = if (state.totalWordCount == 0) 0f else state.stampedCount.toFloat() / state.totalWordCount
 
     LazyColumn(
         modifier = modifier
@@ -64,17 +78,56 @@ fun ExportScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Column {
-                Text(
-                    text = "Export & Project",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "Valid W3C / Apple Music word-level TTML",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Export", style = MaterialTheme.typography.displaySmall)
+                SectionCard("Ready check") {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        CircularProgressIndicator(progress = { progress }, modifier = Modifier.size(56.dp))
+                        Column {
+                            Text("${(progress * 100).toInt()}% stamped", style = MaterialTheme.typography.headlineSmall)
+                            Text(
+                                "${state.stampedCount} of ${state.totalWordCount} words • ${state.project.lines.size} lines" +
+                                    if (state.project.isDuet) " • duet" else "",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+                SectionCard("Other formats") {
+                    Text(
+                        "TTML save and share are in the bar below.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = onSaveLrc, enabled = state.stampedCount > 0) { Text("Save .lrc") }
+                        OutlinedButton(
+                            onClick = { clipboard.setText(AnnotatedString(lrcText())) },
+                            enabled = state.stampedCount > 0
+                        ) { Text("Copy LRC") }
+                        OutlinedButton(
+                            onClick = { clipboard.setText(AnnotatedString(state.ttmlPreview)) },
+                            enabled = state.stampedCount > 0
+                        ) { Text("Copy TTML") }
+                    }
+                }
+                SectionCard("Duet singers") {
+                    OutlinedTextField(
+                        value = meta.singerOne,
+                        onValueChange = { onUpdateMetadata(meta.copy(singerOne = it)) },
+                        label = { Text("Singer 1 name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = meta.singerTwo,
+                        onValueChange = { onUpdateMetadata(meta.copy(singerTwo = it)) },
+                        label = { Text("Singer 2 name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
         }
 

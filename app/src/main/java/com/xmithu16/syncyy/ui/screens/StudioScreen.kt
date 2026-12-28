@@ -23,12 +23,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.BlurOn
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import com.xmithu16.syncyy.R
 import com.xmithu16.syncyy.data.model.TimingMode
 import com.xmithu16.syncyy.data.model.WordPointer
+import com.xmithu16.syncyy.data.model.isDuet
 import com.xmithu16.syncyy.ui.SyncyyUiState
 import com.xmithu16.syncyy.ui.components.GlassSurface
 import com.xmithu16.syncyy.ui.components.HomeGlassHost
@@ -69,6 +72,7 @@ fun StudioScreen(
     onLongPressWord: (WordPointer) -> Unit,
     onOpenLineMenu: (Int) -> Unit,
     onOpenAbout: () -> Unit,
+    onToggleGlass: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
@@ -104,17 +108,24 @@ fun StudioScreen(
                 Icon(Icons.Rounded.Menu, "Open Sessions Drawer", tint = colors.onSurface)
             }
             Spacer(Modifier.weight(1f))
+            GlassSurface(onClick = onToggleGlass, height = 48.dp, modifier = Modifier.size(48.dp)) {
+                Icon(
+                    Icons.Rounded.BlurOn,
+                    if (state.preferences.glassEnabled) "Turn glass off" else "Turn glass on",
+                    tint = if (state.preferences.glassEnabled) colors.primary else colors.onSurfaceVariant
+                )
+            }
             GlassSurface(onClick = onNewSession, height = 48.dp, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Rounded.Add, "New Session", tint = colors.primary)
             }
             GlassSurface(onClick = onOpenAbout, height = 48.dp, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Rounded.Info, "About & Settings", tint = colors.onSurface)
+                Icon(Icons.Rounded.Settings, "Settings", tint = colors.onSurface)
             }
         }
 
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Image(
-                painter = painterResource(id = R.drawable.syncyy_logo),
+                painter = painterResource(id = R.drawable.syncyy_mark),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp))
@@ -233,7 +244,18 @@ fun StudioScreen(
                 )
             }
 
+            LinearProgressIndicator(
+                progress = {
+                    if (state.totalWordCount == 0) 0f else state.stampedCount.toFloat() / state.totalWordCount
+                },
+                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp))
+            )
+
             WordCardGrid(
+                showWordTimes = state.preferences.showWordTimes,
+                isDuet = state.project.isDuet,
+                singerOne = state.project.metadata.singerOne,
+                singerTwo = state.project.metadata.singerTwo,
                 lines = state.project.lines,
                 balancedTimings = state.balancedTimings,
                 selectedPointer = state.selectedPointer,

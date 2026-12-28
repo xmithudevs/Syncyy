@@ -5,8 +5,11 @@ import com.xmithu16.syncyy.data.model.LyricLine
 import com.xmithu16.syncyy.data.model.LyricProject
 import com.xmithu16.syncyy.data.model.LyricWord
 import com.xmithu16.syncyy.data.model.ProjectMetadata
+import com.xmithu16.syncyy.data.model.Singer
 import com.xmithu16.syncyy.data.model.TimingMode
+import com.xmithu16.syncyy.domain.LrcExporter
 import com.xmithu16.syncyy.domain.LyricsParser
+import com.xmithu16.syncyy.domain.TimingTools
 import com.xmithu16.syncyy.domain.TimingBalancer
 import com.xmithu16.syncyy.domain.TtmlExporter
 import org.junit.Assert.assertEquals
@@ -103,5 +106,30 @@ class SyncyyDomainTests {
         assertTrue(xml.contains("""<ttm:name type="full">xMithu16</ttm:name>"""))
         assertTrue(xml.contains("""<span begin="00:01.000" end="00:01.520">Shine</span>"""))
         assertTrue(xml.contains("""<span ttm:role="x-bg"><span begin="00:02.200" end="00:02.600">oh</span></span>"""))
+    }
+
+    @Test
+    fun `duet markers set the singer and export as TTML agents`() {
+        val lines = LyricsParser.parse("v1: hello\nv2: there\n[both] friend").lines
+        assertEquals(listOf(Singer.ONE, Singer.TWO, Singer.BOTH), lines.map { it.singer })
+        assertEquals(listOf("there"), lines[1].words.map { it.text })
+
+        val stamped = TimingTools.shift(
+            lines.mapIndexed { i, line ->
+                line.copy(words = line.words.map { it.copy(beginMs = 1000L * (i + 1)) })
+            },
+            500L
+        )
+        val project = LyricProject(lines = stamped)
+        val ttml = TtmlExporter.export(project)
+        assertTrue(ttml.contains("ttm:agent=\"v2\""))
+        assertTrue(ttml.contains("ttm:agent=\"v1000\""))
+        assertTrue(LrcExporter.export(project).contains("[00:01.50]v1: <00:01.50>hello"))
+    }
+
+    @Test
+    fun `solo ttml has no agent attributes`() {
+        val line = LyricLine(words = listOf(LyricWord(text = "solo", beginMs = 0L)))
+        assertFalse(TtmlExporter.export(LyricProject(lines = listOf(line))).contains("ttm:agent="))
     }
 }

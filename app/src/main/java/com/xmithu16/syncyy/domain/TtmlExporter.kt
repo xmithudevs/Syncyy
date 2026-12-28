@@ -2,6 +2,8 @@ package com.xmithu16.syncyy.domain
 
 import com.xmithu16.syncyy.data.model.LineRole
 import com.xmithu16.syncyy.data.model.LyricProject
+import com.xmithu16.syncyy.data.model.Singer
+import com.xmithu16.syncyy.data.model.isDuet
 import java.util.Locale
 
 object TtmlExporter {
@@ -33,6 +35,19 @@ object TtmlExporter {
         sb.appendLine("  <head>")
         sb.appendLine("    <metadata>")
         sb.appendLine("      <ttm:title>${escapeXml(project.metadata.title.ifBlank { "Untitled Track" })}</ttm:title>")
+        val duet = project.isDuet
+        if (duet) {
+            // Apple Music convention: v1 and v2 are the singers, v1000 is the group
+            listOf(
+                Triple("v1", "person", project.metadata.singerOne.ifBlank { "Singer 1" }),
+                Triple("v2", "person", project.metadata.singerTwo.ifBlank { "Singer 2" }),
+                Triple("v1000", "group", "Both")
+            ).forEach { (id, type, name) ->
+                sb.appendLine("""      <ttm:agent type="$type" xml:id="$id">""")
+                sb.appendLine("""        <ttm:name type="full">${escapeXml(name)}</ttm:name>""")
+                sb.appendLine("      </ttm:agent>")
+            }
+        }
         if (project.metadata.artist.isNotBlank()) {
             sb.appendLine("""      <ttm:agent type="person" xml:id="artist">""")
             sb.appendLine("""        <ttm:name type="full">${escapeXml(project.metadata.artist)}</ttm:name>""")
@@ -57,8 +72,13 @@ object TtmlExporter {
             }
 
             val roleAttr = if (line.role == LineRole.BACKING) """ ttm:role="x-bg"""" else ""
+            val agentAttr = if (!duet) "" else when (line.singer) {
+                Singer.ONE -> """ ttm:agent="v1""""
+                Singer.TWO -> """ ttm:agent="v2""""
+                Singer.BOTH -> """ ttm:agent="v1000""""
+            }
             sb.append(
-                """      <p begin="${formatTtmlTime(lineTiming.beginMs)}" end="${formatTtmlTime(lineTiming.endMs)}" itunes:key="$key"$roleAttr>"""
+                """      <p begin="${formatTtmlTime(lineTiming.beginMs)}" end="${formatTtmlTime(lineTiming.endMs)}" itunes:key="$key"$roleAttr$agentAttr>"""
             )
 
             val timedWords = line.words.mapNotNull { w ->

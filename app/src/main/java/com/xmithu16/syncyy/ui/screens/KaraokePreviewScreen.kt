@@ -32,7 +32,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -40,6 +43,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xmithu16.syncyy.data.model.LineRole
+import com.xmithu16.syncyy.data.model.Singer
+import com.xmithu16.syncyy.data.model.isDuet
 import com.xmithu16.syncyy.domain.TtmlExporter
 import com.xmithu16.syncyy.ui.SyncyyUiState
 import com.xmithu16.syncyy.ui.theme.TabularMonoStyle
@@ -54,6 +59,10 @@ fun KaraokePreviewScreen(
     val listState = rememberLazyListState()
     val lines = state.project.lines
     val pos = state.player.positionMs
+    val textScale = state.preferences.karaokeTextScale
+    val glow = state.preferences.appleMusicBetaStyle
+    val duet = state.project.isDuet
+    val meta = state.project.metadata
 
     LaunchedEffect(state.activePlaybackLineId) {
         val activeId = state.activePlaybackLineId ?: return@LaunchedEffect
@@ -154,9 +163,22 @@ fun KaraokePreviewScreen(
                             label = "KaraokeLineAlpha"
                         )
 
+                        val singer = if (duet && !line.isInstrumental) line.singer else Singer.ONE
+                        val accent = when (singer) {
+                            Singer.ONE -> MaterialTheme.colorScheme.primary
+                            Singer.TWO -> MaterialTheme.colorScheme.secondary
+                            Singer.BOTH -> MaterialTheme.colorScheme.tertiary
+                        }
+
                         Box(
+                            contentAlignment = when (singer) {
+                                Singer.ONE -> Alignment.CenterStart
+                                Singer.TWO -> Alignment.CenterEnd
+                                Singer.BOTH -> Alignment.Center
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .then(if (glow && !isActiveLine) Modifier.blur(2.dp) else Modifier)
                                 .graphicsLayer {
                                     scaleX = lineScale
                                     scaleY = lineScale
@@ -187,9 +209,34 @@ fun KaraokePreviewScreen(
                                     )
                                 }
                             } else {
-                                val fontSize = if (line.role == LineRole.BACKING) 20.sp else 27.sp
+                                val fontSize = (if (line.role == LineRole.BACKING) 20.sp else 27.sp) * textScale
+                                Column(
+                                    horizontalAlignment = when (singer) {
+                                        Singer.ONE -> Alignment.Start
+                                        Singer.TWO -> Alignment.End
+                                        Singer.BOTH -> Alignment.CenterHorizontally
+                                    }
+                                ) {
+                                if (duet) {
+                                    Text(
+                                        text = when (singer) {
+                                            Singer.ONE -> meta.singerOne.ifBlank { "Singer 1" }
+                                            Singer.TWO -> meta.singerTwo.ifBlank { "Singer 2" }
+                                            Singer.BOTH -> "Both"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = accent
+                                    )
+                                }
                                 FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(
+                                        8.dp,
+                                        when (singer) {
+                                            Singer.ONE -> Alignment.Start
+                                            Singer.TWO -> Alignment.End
+                                            Singer.BOTH -> Alignment.CenterHorizontally
+                                        }
+                                    ),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     line.words.forEach { word ->
@@ -205,9 +252,9 @@ fun KaraokePreviewScreen(
                                         }
                                         val isWordActive = wt != null && pos in wt.beginMs..wt.endMs
                                         val wordColor = when {
-                                            isWordActive -> MaterialTheme.colorScheme.primary
-                                            wordProgress >= 1f && isActiveLine -> Color.White
-                                            isActiveLine -> Color.White.copy(alpha = 0.52f)
+                                            isWordActive -> accent
+                                            wordProgress >= 1f && isActiveLine -> MaterialTheme.colorScheme.onBackground
+                                            isActiveLine -> MaterialTheme.colorScheme.onBackground.copy(alpha = 0.52f)
                                             else -> MaterialTheme.colorScheme.onSurface
                                         }
                                         val wordLift by animateFloatAsState(
@@ -221,11 +268,17 @@ fun KaraokePreviewScreen(
                                             lineHeight = fontSize * 1.25f,
                                             fontWeight = FontWeight.Bold,
                                             color = wordColor,
+                                            style = if (glow && isWordActive) {
+                                                TextStyle(shadow = Shadow(accent, blurRadius = 28f))
+                                            } else {
+                                                TextStyle.Default
+                                            },
                                             modifier = Modifier.graphicsLayer {
                                                 translationY = wordLift
                                             }
                                         )
                                     }
+                                }
                                 }
                             }
                         }

@@ -91,7 +91,8 @@ fun DynamicDock(
     modifier: Modifier = Modifier
 ) {
     val haptics = LocalHapticFeedback.current
-    val dockShape = RoundedCornerShape(30.dp)
+    val dockShape = RoundedCornerShape(34.dp)
+    val glassOn = LocalGlassSettings.current.enabled
 
     Box(
         modifier = modifier
@@ -111,14 +112,21 @@ fun DynamicDock(
                     spotColor = Color.Black.copy(alpha = 0.65f)
                 )
                 .clip(dockShape)
-                .hazeChild(
-                    state = hazeState,
-                    style = HazeMaterials.thin(MaterialTheme.colorScheme.surface.copy(alpha = 0.72f))
+                .then(
+                    if (glassOn) {
+                        Modifier
+                            .hazeChild(
+                                state = hazeState,
+                                style = HazeMaterials.thin(MaterialTheme.colorScheme.surface.copy(alpha = 0.72f))
+                            )
+                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.62f))
+                    } else {
+                        Modifier.background(MaterialTheme.colorScheme.surfaceContainer)
+                    }
                 )
-                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.62f))
                 .border(
                     width = 0.75.dp,
-                    color = Color.White.copy(alpha = 0.14f),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
                     shape = dockShape
                 )
                 .animateContentSize(
@@ -543,7 +551,7 @@ private fun DockModeSwitcher(
             val selected = destination == dest
             val bg by animateColorAsState(
                 targetValue = if (selected) {
-                    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.95f)
+                    MaterialTheme.colorScheme.primaryContainer
                 } else {
                     Color.Transparent
                 },

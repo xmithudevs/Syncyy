@@ -15,6 +15,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.DrawerValue
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -34,7 +41,9 @@ import androidx.core.content.FileProvider
 import com.xmithu16.syncyy.data.model.WordPointer
 import com.xmithu16.syncyy.ui.SyncyyDestination
 import com.xmithu16.syncyy.ui.SyncyyViewModel
-import com.xmithu16.syncyy.ui.components.AboutAndSettingsSheet
+import com.xmithu16.syncyy.ui.components.GlassSettings
+import com.xmithu16.syncyy.ui.components.LocalGlassSettings
+import com.xmithu16.syncyy.ui.screens.SettingsScreen
 import com.xmithu16.syncyy.ui.components.DynamicDock
 import com.xmithu16.syncyy.ui.components.LyricsImportSheet
 import com.xmithu16.syncyy.ui.components.SessionsDrawerSheet
@@ -45,6 +54,7 @@ import com.xmithu16.syncyy.ui.screens.ExportScreen
 import com.xmithu16.syncyy.ui.screens.KaraokePreviewScreen
 import com.xmithu16.syncyy.ui.screens.StudioScreen
 import com.xmithu16.syncyy.ui.theme.SyncyyTheme
+import com.xmithu16.syncyy.ui.theme.isDarkFor
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
 import kotlinx.coroutines.launch
@@ -59,8 +69,34 @@ class MainActivity : ComponentActivity() {
         runCatching { startService(Intent(this, SessionCleanupService::class.java)) }
 
         setContent {
-            SyncyyTheme {
-                val state by viewModel.uiState.collectAsState()
+            val state by viewModel.uiState.collectAsState()
+            val prefs = state.preferences
+            val view = LocalView.current
+            DisposableEffect(prefs.keepScreenOn) {
+                view.keepScreenOn = prefs.keepScreenOn
+                onDispose { view.keepScreenOn = false }
+            }
+            val dark = isDarkFor(prefs.themeMode)
+            LaunchedEffect(dark) {
+                WindowCompat.getInsetsController(window, view).apply {
+                    isAppearanceLightStatusBars = !dark
+                    isAppearanceLightNavigationBars = !dark
+                }
+            }
+            val systemHaptics = LocalHapticFeedback.current
+            val haptics = remember(prefs.hapticsEnabled, systemHaptics) {
+                if (prefs.hapticsEnabled) systemHaptics else object : HapticFeedback {
+                    override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) = Unit
+                }
+            }
+
+            SyncyyTheme(theme = prefs.theme, mode = prefs.themeMode) {
+              CompositionLocalProvider(
+                LocalHapticFeedback provides haptics,
+                LocalGlassSettings provides GlassSettings(
+                    prefs.glassEnabled, prefs.glassStrength, prefs.glassBlur, prefs.glassTint
+                )
+              ) {
                 val snackbarHostState = remember { SnackbarHostState() }
                 val hazeState = remember { HazeState() }
                 val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
@@ -95,6 +131,12 @@ class MainActivity : ComponentActivity() {
                     contract = ActivityResultContracts.OpenDocument()
                 ) { uri ->
                     uri?.let { viewModel.importProjectJson(it) }
+                }
+
+                val lrcSaveCreator = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.CreateDocument("application/octet-stream")
+                ) { uri ->
+                    uri?.let { viewModel.exportLrc(it) }
                 }
 
                 val jsonSaveCreator = rememberLauncherForActivityResult(
@@ -216,7 +258,10 @@ class MainActivity : ComponentActivity() {
                                             onTapWord = { ptr -> viewModel.selectWord(ptr, seekIfStamped = true) },
                                             onLongPressWord = { ptr -> editingPointer = ptr },
                                             onOpenLineMenu = { lineIdx -> editingPointer = WordPointer(lineIdx, 0) },
-                                            onOpenAbout = { showAboutSheet = true }
+                                            onOpenAbout = { showAboutSheet = true },
+                                            onToggleGlass = {
+                                                viewModel.updatePreferences { it.copy(glassEnabled = !it.glassEnabled) }
+                                            }
                                         )
 
                                     SyncyyDestination.PREVIEW -> KaraokePreviewScreen(
@@ -232,6 +277,11 @@ class MainActivity : ComponentActivity() {
                                             val name = state.project.metadata.title.ifBlank { "syncyy_project" }
                                             jsonSaveCreator.launch("$name.json")
                                         },
+                                        onSaveLrc = {
+                                            val name = state.project.metadata.title.ifBlank { "syncyy_lyrics" }
+                                            lrcSaveCreator.launch("$name.lrc")
+                                        },
+                                        lrcText = { viewModel.lrcText() },
                                         onLoadProjectJson = {
                                             jsonLoadPicker.launch(arrayOf("application/json", "*/*"))
                                         }
@@ -295,7 +345,8 @@ class MainActivity : ComponentActivity() {
                             onDeleteWord = { p -> viewModel.deleteWord(p) },
                             onSetLineRole = { idx, role -> viewModel.setLineRole(idx, role) },
                             onAddInstrumentalAfter = { idx -> viewModel.addInstrumentalAfter(idx) },
-                            onDeleteLine = { idx -> viewModel.deleteLine(idx) }
+                            onDeleteLine = { idx -> viewModel.deleteLine(idx) },
+                            onSetSinger = { idx, singer -> viewModel.setLineSinger(idx, singer) }
                         )
                     } else {
                         editingPointer = null
@@ -303,14 +354,14 @@ class MainActivity : ComponentActivity() {
                 }
 
                 if (showAboutSheet) {
-                    AboutAndSettingsSheet(
-                        volumeKeysEnabled = state.preferences.volumeKeysEnabled,
-                        appleMusicBetaStyle = state.preferences.appleMusicBetaStyle,
-                        geminiApiKey = state.preferences.geminiApiKey,
-                        onToggleVolumeKeys = { viewModel.setVolumeKeysEnabled(it) },
-                        onToggleAppleMusicBeta = { viewModel.setAppleMusicBetaStyle(it) },
+                    BackHandler { showAboutSheet = false }
+                    SettingsScreen(
+                        prefs = prefs,
+                        onUpdate = { viewModel.updatePreferences(it) },
                         onSaveGeminiApiKey = { viewModel.setGeminiApiKey(it) },
-                        onDismiss = { showAboutSheet = false }
+                        onShiftTimings = { viewModel.shiftAllTimings(it) },
+                        onClearTimings = { viewModel.clearAllTimings() },
+                        onClose = { showAboutSheet = false }
                     )
                 }
 
@@ -383,11 +434,12 @@ class MainActivity : ComponentActivity() {
                     )
                 }
 
-                if (showStartSplash) {
+                if (showStartSplash && prefs.introAnimation) {
                     StartSplashOverlay(
                         onFinished = { showStartSplash = false }
                     )
                 }
+              }
             }
         }
     }

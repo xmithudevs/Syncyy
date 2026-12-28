@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import com.xmithu16.syncyy.data.model.BalancedLineTiming
 import com.xmithu16.syncyy.data.model.LineRole
 import com.xmithu16.syncyy.data.model.LyricLine
+import com.xmithu16.syncyy.data.model.Singer
 import com.xmithu16.syncyy.data.model.WordPointer
 import com.xmithu16.syncyy.domain.TtmlExporter
 import com.xmithu16.syncyy.ui.theme.TabularMonoStyle
@@ -66,7 +67,11 @@ fun WordCardGrid(
     onLongPressWord: (WordPointer) -> Unit,
     onOpenLineMenu: (Int) -> Unit,
     contentPadding: PaddingValues = PaddingValues(bottom = 180.dp),
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showWordTimes: Boolean = true,
+    isDuet: Boolean = false,
+    singerOne: String = "",
+    singerTwo: String = ""
 ) {
     val listState = rememberLazyListState()
     val haptics = LocalHapticFeedback.current
@@ -165,6 +170,22 @@ fun WordCardGrid(
                                 )
                             }
                         }
+                        if (isDuet && !line.isInstrumental) {
+                            Text(
+                                text = when (line.singer) {
+                                    Singer.ONE -> singerOne.ifBlank { "Singer 1" }
+                                    Singer.TWO -> singerTwo.ifBlank { "Singer 2" }
+                                    Singer.BOTH -> "Both"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = when (line.singer) {
+                                    Singer.ONE -> MaterialTheme.colorScheme.primary
+                                    Singer.TWO -> MaterialTheme.colorScheme.secondary
+                                    Singer.BOTH -> MaterialTheme.colorScheme.tertiary
+                                },
+                                maxLines = 1
+                            )
+                        }
                         if (lineTiming != null) {
                             Text(
                                 text = "${TtmlExporter.formatDisplayTime(lineTiming.beginMs)} → ${TtmlExporter.formatDisplayTime(lineTiming.endMs)}",
@@ -241,7 +262,7 @@ fun WordCardGrid(
 
                             WordCardChip(
                                 text = word.text,
-                                beginMs = balancedWord?.beginMs ?: word.beginMs,
+                                beginMs = (balancedWord?.beginMs ?: word.beginMs).takeIf { showWordTimes },
                                 isSelected = isSelected,
                                 isPlaybackActive = isPlaybackActive,
                                 isStamped = word.isStamped,

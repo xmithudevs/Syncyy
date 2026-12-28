@@ -3,6 +3,7 @@ package com.xmithu16.syncyy.ui.theme
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
@@ -11,44 +12,85 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.xmithu16.syncyy.data.persistence.AppTheme
+import com.xmithu16.syncyy.data.persistence.ThemeMode
 
-private val SyncyyDarkColorScheme = darkColorScheme(
-    primary = MintAccent,
-    onPrimary = OnMintAccent,
-    primaryContainer = MintAccentContainer,
-    onPrimaryContainer = MintAccent,
-    secondary = IrisSecondary,
-    onSecondary = Color(0xFF141833),
-    secondaryContainer = IrisContainer,
-    onSecondaryContainer = IrisSecondary,
-    tertiary = AmberTertiary,
-    error = CoralError,
-    background = ObsidianBackground,
-    onBackground = TextPrimary,
-    surface = ObsidianSurface,
-    onSurface = TextPrimary,
-    surfaceVariant = ObsidianSurfaceElevated,
-    onSurfaceVariant = TextSecondary,
-    surfaceContainerLow = ObsidianSurface,
-    surfaceContainer = ObsidianSurfaceElevated,
-    surfaceContainerHigh = ObsidianSurfaceBright,
-    outline = HairlineOutline,
-    outlineVariant = HairlineOutline
-)
+/** Primary, secondary and tertiary accents for dark and light. */
+data class Accents(val dark: List<Color>, val light: List<Color>)
 
-private val SyncyyLightColorScheme = lightColorScheme(
-    primary = Color(0xFF059669),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFD1FAE5),
-    onPrimaryContainer = Color(0xFF064E3B),
-    secondary = Color(0xFF4F46E5),
-    background = Color(0xFFF8FAFC),
-    surface = Color.White,
-    surfaceVariant = Color(0xFFF1F5F9),
-    outlineVariant = Color(0xFFE2E8F0)
-)
+fun accentsFor(theme: AppTheme): Accents = when (theme) {
+    AppTheme.OBSIDIAN, AppTheme.DYNAMIC -> Accents(
+        listOf(MintAccent, IrisSecondary, AmberTertiary),
+        listOf(Color(0xFF4F46E5), Color(0xFF047857), Color(0xFFB45309))
+    )
+    AppTheme.AURORA -> Accents(
+        listOf(Color(0xFF5EEAD4), Color(0xFFA78BFA), Color(0xFF86EFAC)),
+        listOf(Color(0xFF0F766E), Color(0xFF6D28D9), Color(0xFF15803D))
+    )
+    AppTheme.SUNSET -> Accents(
+        listOf(Color(0xFFFDBA74), Color(0xFFF9A8D4), Color(0xFFFDE047)),
+        listOf(Color(0xFFC2410C), Color(0xFFBE185D), Color(0xFFA16207))
+    )
+    AppTheme.OCEAN -> Accents(
+        listOf(Color(0xFF7DD3FC), Color(0xFF5EEAD4), Color(0xFFA5B4FC)),
+        listOf(Color(0xFF0369A1), Color(0xFF0F766E), Color(0xFF4338CA))
+    )
+    AppTheme.SAKURA -> Accents(
+        listOf(Color(0xFFF9A8D4), Color(0xFFD8B4FE), Color(0xFFFDA4AF)),
+        listOf(Color(0xFFBE185D), Color(0xFF7E22CE), Color(0xFFBE123C))
+    )
+}
+
+private fun schemeFor(theme: AppTheme, dark: Boolean): ColorScheme {
+    val accents = accentsFor(theme)
+    val (primary, secondary, tertiary) = if (dark) accents.dark else accents.light
+    return if (dark) {
+        darkColorScheme(
+            primary = primary,
+            onPrimary = OnMintAccent,
+            primaryContainer = lerp(primary, ObsidianBackground, 0.75f),
+            onPrimaryContainer = lerp(primary, Color.White, 0.3f),
+            secondary = secondary,
+            onSecondary = OnMintAccent,
+            secondaryContainer = lerp(secondary, ObsidianBackground, 0.75f),
+            onSecondaryContainer = secondary,
+            tertiary = tertiary,
+            error = CoralError,
+            background = ObsidianBackground,
+            onBackground = TextPrimary,
+            surface = ObsidianSurface,
+            onSurface = TextPrimary,
+            surfaceVariant = ObsidianSurfaceElevated,
+            onSurfaceVariant = TextSecondary,
+            surfaceContainerLow = ObsidianSurface,
+            surfaceContainer = ObsidianSurfaceElevated,
+            surfaceContainerHigh = ObsidianSurfaceBright,
+            outline = HairlineOutline,
+            outlineVariant = HairlineOutline
+        )
+    } else {
+        lightColorScheme(
+            primary = primary,
+            onPrimary = Color.White,
+            primaryContainer = lerp(primary, Color.White, 0.82f),
+            onPrimaryContainer = lerp(primary, Color.Black, 0.45f),
+            secondary = secondary,
+            secondaryContainer = lerp(secondary, Color.White, 0.82f),
+            onSecondaryContainer = lerp(secondary, Color.Black, 0.45f),
+            tertiary = tertiary,
+            background = Color(0xFFF8FAFC),
+            surface = Color.White,
+            surfaceVariant = Color(0xFFF1F5F9),
+            surfaceContainerLow = Color(0xFFF8FAFC),
+            surfaceContainer = Color(0xFFF1F5F9),
+            surfaceContainerHigh = Color(0xFFE8EDF3),
+            outlineVariant = Color(0xFFE2E8F0)
+        )
+    }
+}
 
 val SyncyyShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
@@ -59,29 +101,43 @@ val SyncyyShapes = Shapes(
 )
 
 @Composable
+fun isDarkFor(mode: ThemeMode): Boolean = when (mode) {
+    ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    ThemeMode.LIGHT -> false
+    ThemeMode.DARK, ThemeMode.AMOLED -> true
+}
+
+@Composable
 fun SyncyyTheme(
-    darkTheme: Boolean = true, // Dark-first Material 3 studio experience
-    dynamicColor: Boolean = true,
+    theme: AppTheme = AppTheme.OBSIDIAN,
+    mode: ThemeMode = ThemeMode.DARK,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            if (darkTheme) {
-                // Blend dynamic palette with deep obsidian background for Apple-grade studio contrast
-                dynamicDarkColorScheme(context).copy(
-                    background = ObsidianBackground,
-                    surface = ObsidianSurface,
-                    surfaceContainerLow = ObsidianSurface,
-                    surfaceContainer = ObsidianSurfaceElevated,
-                    surfaceContainerHigh = ObsidianSurfaceBright
-                )
-            } else {
-                dynamicLightColorScheme(context)
-            }
+    val dark = isDarkFor(mode)
+    var colorScheme = if (theme == AppTheme.DYNAMIC && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (dark) {
+            dynamicDarkColorScheme(context).copy(
+                background = ObsidianBackground,
+                surface = ObsidianSurface,
+                surfaceContainerLow = ObsidianSurface,
+                surfaceContainer = ObsidianSurfaceElevated,
+                surfaceContainerHigh = ObsidianSurfaceBright
+            )
+        } else {
+            dynamicLightColorScheme(context)
         }
-        darkTheme -> SyncyyDarkColorScheme
-        else -> SyncyyLightColorScheme
+    } else {
+        schemeFor(theme, dark)
+    }
+    if (mode == ThemeMode.AMOLED) {
+        colorScheme = colorScheme.copy(
+            background = Color.Black,
+            surface = Color.Black,
+            surfaceContainerLow = Color(0xFF07070A),
+            surfaceContainer = Color(0xFF0E0F13),
+            surfaceContainerHigh = Color(0xFF191A20)
+        )
     }
 
     MaterialTheme(

@@ -3,6 +3,7 @@ package com.xmithu16.syncyy.domain
 import com.xmithu16.syncyy.data.model.LineRole
 import com.xmithu16.syncyy.data.model.LyricLine
 import com.xmithu16.syncyy.data.model.LyricWord
+import com.xmithu16.syncyy.data.model.Singer
 
 data class LyricsParseResult(
     val lines: List<LyricLine>,
@@ -25,6 +26,11 @@ object LyricsParser {
     // Matches instrumental break markers
     private val instrumentalRegex = Regex(
         """^(?:\[?\s*(?:instrumental|inst\.?|interlude|break|music|solo)\s*]?|♪+|🎵+|---+|\.\.\.)$""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val singerRegex = Regex(
+        """^(?:\[(v1|v2|both)]|(v1|v2|both):)\s*""",
         RegexOption.IGNORE_CASE
     )
 
@@ -67,6 +73,19 @@ object LyricsParser {
             cleaned = cleaned.replace(Regex("""\s+"""), " ").trim()
             if (cleaned.isEmpty()) return@forEach
 
+            // Duet markers: "v1:", "v2:", "both:" or "[v2]" at the start of a line
+            var singer = Singer.ONE
+            singerRegex.find(cleaned)?.let { match ->
+                val tag = (match.groupValues[1] + match.groupValues[2]).lowercase()
+                singer = when (tag) {
+                    "v2" -> Singer.TWO
+                    "both" -> Singer.BOTH
+                    else -> Singer.ONE
+                }
+                cleaned = cleaned.substring(match.range.last + 1).trim()
+            }
+            if (cleaned.isEmpty()) return@forEach
+
             if (instrumentalRegex.matches(cleaned)) {
                 parsedLines.add(
                     LyricLine(
@@ -90,7 +109,8 @@ object LyricsParser {
                 parsedLines.add(
                     LyricLine(
                         words = words,
-                        role = if (isBacking) LineRole.BACKING else LineRole.MAIN
+                        role = if (isBacking) LineRole.BACKING else LineRole.MAIN,
+                        singer = singer
                     )
                 )
             }

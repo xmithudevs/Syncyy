@@ -6,6 +6,8 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.xmithu16.syncyy.data.model.LyricProject
@@ -21,11 +23,39 @@ import java.io.File
 
 private val Context.syncyyDataStore: DataStore<Preferences> by preferencesDataStore(name = "syncyy_prefs")
 
+enum class AppTheme(val label: String) {
+    OBSIDIAN("Obsidian"),
+    AURORA("Aurora"),
+    SUNSET("Sunset"),
+    OCEAN("Ocean"),
+    SAKURA("Sakura"),
+    DYNAMIC("Wallpaper")
+}
+
+enum class ThemeMode(val label: String) {
+    SYSTEM("System"),
+    DARK("Dark"),
+    AMOLED("AMOLED"),
+    LIGHT("Light")
+}
+
 data class SyncyyPreferences(
     val volumeKeysEnabled: Boolean = true,
     val defaultTimingMode: TimingMode = TimingMode.BALANCED,
     val appleMusicBetaStyle: Boolean = false,
-    val geminiApiKey: String = ""
+    val geminiApiKey: String = "",
+    val glassEnabled: Boolean = true,
+    val glassStrength: Float = 1f,
+    val glassBlur: Float = 2f,
+    val glassTint: Float = 0.28f,
+    val theme: AppTheme = AppTheme.OBSIDIAN,
+    val themeMode: ThemeMode = ThemeMode.DARK,
+    val hapticsEnabled: Boolean = true,
+    val keepScreenOn: Boolean = false,
+    val introAnimation: Boolean = true,
+    val stampOffsetMs: Int = 0,
+    val karaokeTextScale: Float = 1f,
+    val showWordTimes: Boolean = true
 )
 
 class ProjectRepository(private val context: Context) {
@@ -47,40 +77,66 @@ class ProjectRepository(private val context: Context) {
         val DEFAULT_TIMING_MODE = stringPreferencesKey("default_timing_mode")
         val APPLE_MUSIC_BETA_STYLE = booleanPreferencesKey("apple_music_beta_style")
         val GEMINI_API_KEY = stringPreferencesKey("gemini_api_key")
+        val GLASS_ENABLED = booleanPreferencesKey("glass_enabled")
+        val GLASS_STRENGTH = floatPreferencesKey("glass_strength")
+        val GLASS_BLUR = floatPreferencesKey("glass_blur")
+        val GLASS_TINT = floatPreferencesKey("glass_tint")
+        val THEME = stringPreferencesKey("theme")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val HAPTICS = booleanPreferencesKey("haptics")
+        val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
+        val INTRO_ANIMATION = booleanPreferencesKey("intro_animation")
+        val STAMP_OFFSET = intPreferencesKey("stamp_offset_ms")
+        val KARAOKE_SCALE = floatPreferencesKey("karaoke_text_scale")
+        val SHOW_WORD_TIMES = booleanPreferencesKey("show_word_times")
     }
 
-    val preferencesFlow: Flow<SyncyyPreferences> = context.syncyyDataStore.data.map { prefs ->
-        val modeName = prefs[Keys.DEFAULT_TIMING_MODE] ?: TimingMode.BALANCED.name
-        val mode = runCatching { TimingMode.valueOf(modeName) }.getOrDefault(TimingMode.BALANCED)
-        SyncyyPreferences(
-            volumeKeysEnabled = prefs[Keys.VOLUME_KEYS_ENABLED] ?: true,
-            defaultTimingMode = mode,
-            appleMusicBetaStyle = prefs[Keys.APPLE_MUSIC_BETA_STYLE] ?: false,
-            geminiApiKey = prefs[Keys.GEMINI_API_KEY] ?: ""
+    private inline fun <reified T : Enum<T>> enumOr(name: String?, fallback: T): T =
+        enumValues<T>().firstOrNull { it.name == name } ?: fallback
+
+    private fun read(prefs: Preferences): SyncyyPreferences {
+        val d = SyncyyPreferences()
+        return SyncyyPreferences(
+            volumeKeysEnabled = prefs[Keys.VOLUME_KEYS_ENABLED] ?: d.volumeKeysEnabled,
+            defaultTimingMode = enumOr(prefs[Keys.DEFAULT_TIMING_MODE], d.defaultTimingMode),
+            appleMusicBetaStyle = prefs[Keys.APPLE_MUSIC_BETA_STYLE] ?: d.appleMusicBetaStyle,
+            geminiApiKey = prefs[Keys.GEMINI_API_KEY] ?: d.geminiApiKey,
+            glassEnabled = prefs[Keys.GLASS_ENABLED] ?: d.glassEnabled,
+            glassStrength = prefs[Keys.GLASS_STRENGTH] ?: d.glassStrength,
+            glassBlur = prefs[Keys.GLASS_BLUR] ?: d.glassBlur,
+            glassTint = prefs[Keys.GLASS_TINT] ?: d.glassTint,
+            theme = enumOr(prefs[Keys.THEME], d.theme),
+            themeMode = enumOr(prefs[Keys.THEME_MODE], d.themeMode),
+            hapticsEnabled = prefs[Keys.HAPTICS] ?: d.hapticsEnabled,
+            keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: d.keepScreenOn,
+            introAnimation = prefs[Keys.INTRO_ANIMATION] ?: d.introAnimation,
+            stampOffsetMs = prefs[Keys.STAMP_OFFSET] ?: d.stampOffsetMs,
+            karaokeTextScale = prefs[Keys.KARAOKE_SCALE] ?: d.karaokeTextScale,
+            showWordTimes = prefs[Keys.SHOW_WORD_TIMES] ?: d.showWordTimes
         )
     }
 
-    suspend fun setVolumeKeysEnabled(enabled: Boolean) {
-        context.syncyyDataStore.edit { prefs ->
-            prefs[Keys.VOLUME_KEYS_ENABLED] = enabled
-        }
-    }
+    val preferencesFlow: Flow<SyncyyPreferences> = context.syncyyDataStore.data.map { read(it) }
 
-    suspend fun setDefaultTimingMode(mode: TimingMode) {
+    suspend fun updatePreferences(transform: (SyncyyPreferences) -> SyncyyPreferences) {
         context.syncyyDataStore.edit { prefs ->
-            prefs[Keys.DEFAULT_TIMING_MODE] = mode.name
-        }
-    }
-
-    suspend fun setAppleMusicBetaStyle(enabled: Boolean) {
-        context.syncyyDataStore.edit { prefs ->
-            prefs[Keys.APPLE_MUSIC_BETA_STYLE] = enabled
-        }
-    }
-
-    suspend fun setGeminiApiKey(apiKey: String) {
-        context.syncyyDataStore.edit { prefs ->
-            prefs[Keys.GEMINI_API_KEY] = apiKey.trim()
+            val next = transform(read(prefs))
+            prefs[Keys.VOLUME_KEYS_ENABLED] = next.volumeKeysEnabled
+            prefs[Keys.DEFAULT_TIMING_MODE] = next.defaultTimingMode.name
+            prefs[Keys.APPLE_MUSIC_BETA_STYLE] = next.appleMusicBetaStyle
+            prefs[Keys.GEMINI_API_KEY] = next.geminiApiKey.trim()
+            prefs[Keys.GLASS_ENABLED] = next.glassEnabled
+            prefs[Keys.GLASS_STRENGTH] = next.glassStrength
+            prefs[Keys.GLASS_BLUR] = next.glassBlur
+            prefs[Keys.GLASS_TINT] = next.glassTint
+            prefs[Keys.THEME] = next.theme.name
+            prefs[Keys.THEME_MODE] = next.themeMode.name
+            prefs[Keys.HAPTICS] = next.hapticsEnabled
+            prefs[Keys.KEEP_SCREEN_ON] = next.keepScreenOn
+            prefs[Keys.INTRO_ANIMATION] = next.introAnimation
+            prefs[Keys.STAMP_OFFSET] = next.stampOffsetMs
+            prefs[Keys.KARAOKE_SCALE] = next.karaokeTextScale
+            prefs[Keys.SHOW_WORD_TIMES] = next.showWordTimes
         }
     }
 

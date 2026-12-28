@@ -21,6 +21,15 @@ import com.xmithu16.syncyy.glass.GlassAppearance
 import com.xmithu16.syncyy.glass.GlassScope
 import com.xmithu16.syncyy.glass.sizedFor
 
+data class GlassSettings(
+    val enabled: Boolean = true,
+    val strength: Float = 1f,
+    val blur: Float = 2f,
+    val tint: Float = 0.28f
+)
+
+val LocalGlassSettings = staticCompositionLocalOf { GlassSettings() }
+
 private val LocalGlass = staticCompositionLocalOf<GlassScope?> { null }
 
 /** Real glass on Android 13+ (the shader needs it); a plain Box below that. */
@@ -43,17 +52,23 @@ fun GlassSurface(
     height: Dp,
     modifier: Modifier = Modifier,
     cornerRadius: Dp = height / 2,
-    tint: Color = MaterialTheme.colorScheme.surface.copy(alpha = 0.28f),
+    tint: Color? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val scope = LocalGlass.current
+    val settings = LocalGlassSettings.current
+    val scope = LocalGlass.current.takeIf { settings.enabled }
+    val glassTint = tint ?: MaterialTheme.colorScheme.surface.copy(alpha = settings.tint)
     val shape = RoundedCornerShape(cornerRadius)
     val surface = if (scope != null) {
         with(scope) {
             Modifier.glass(
                 cornerRadius = cornerRadius,
-                tint = tint,
-                appearance = GlassAppearance(strength = 60f, aberration = 16f).sizedFor(height)
+                tint = glassTint,
+                appearance = GlassAppearance(
+                    strength = 60f * settings.strength,
+                    aberration = 16f * settings.strength,
+                    blurRadius = settings.blur.dp
+                ).sizedFor(height)
             )
         }
     } else {
