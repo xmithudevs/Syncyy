@@ -164,4 +164,23 @@ class SyncyyDomainTests {
             assertEquals(listOf<Long?>(1000L, 1500L), opened.words.map { it.beginMs })
         }
     }
+
+    @Test
+    fun `fast word endings split a word and reopen as one`() {
+        val line = LyricLine(words = listOf(LyricWord(text = "heart", beginMs = 1000L, endMs = 2000L)))
+        val ttml = TtmlExporter.export(LyricProject(lines = listOf(line)), wordEndRush = 0.5f)
+        assertTrue(ttml.contains(">hea</span><span"))
+        val word = SyncedImporter.parse(ttml).single().words.single()
+        assertEquals("heart", word.text)
+        assertEquals(1000L, word.beginMs)
+        assertEquals(2000L, word.endMs)
+    }
+
+    @Test
+    fun `instrumental break lasts until the next lyric`() {
+        val pause = LyricLine(id = "i", role = LineRole.INSTRUMENTAL, instrumentalBeginMs = 1000L)
+        val next = LyricLine(words = listOf(LyricWord(text = "go", beginMs = 9000L)))
+        val result = TimingBalancer.balance(listOf(pause, next), TimingMode.BALANCED, 20000L)
+        assertEquals(9000L, result["i"]!!.endMs)
+    }
 }

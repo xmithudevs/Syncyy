@@ -56,6 +56,8 @@ data class SyncyyPreferences(
     val onboardingSeen: Boolean = false,
     val holdToStamp: Boolean = false,
     val backupFolder: String = "",
+    val wordEndRush: Float = 0.5f,
+    val instrumentalTags: Boolean = false,
     val loaded: Boolean = false,
     val stampOffsetMs: Int = 0,
     val karaokeTextScale: Float = 1f,
@@ -92,6 +94,8 @@ class ProjectRepository(private val context: Context) {
         val ONBOARDING_SEEN = booleanPreferencesKey("onboarding_seen")
         val HOLD_TO_STAMP = booleanPreferencesKey("hold_to_stamp")
         val BACKUP_FOLDER = stringPreferencesKey("backup_folder")
+        val WORD_END_RUSH = floatPreferencesKey("word_end_rush")
+        val INSTRUMENTAL_TAGS = booleanPreferencesKey("instrumental_tags")
         val STAMP_OFFSET = intPreferencesKey("stamp_offset_ms")
         val KARAOKE_SCALE = floatPreferencesKey("karaoke_text_scale")
         val SHOW_WORD_TIMES = booleanPreferencesKey("show_word_times")
@@ -118,6 +122,8 @@ class ProjectRepository(private val context: Context) {
             onboardingSeen = prefs[Keys.ONBOARDING_SEEN] ?: false,
             holdToStamp = prefs[Keys.HOLD_TO_STAMP] ?: false,
             backupFolder = prefs[Keys.BACKUP_FOLDER] ?: "",
+            wordEndRush = prefs[Keys.WORD_END_RUSH] ?: d.wordEndRush,
+            instrumentalTags = prefs[Keys.INSTRUMENTAL_TAGS] ?: d.instrumentalTags,
             loaded = true,
             stampOffsetMs = prefs[Keys.STAMP_OFFSET] ?: d.stampOffsetMs,
             karaokeTextScale = prefs[Keys.KARAOKE_SCALE] ?: d.karaokeTextScale,
@@ -145,6 +151,8 @@ class ProjectRepository(private val context: Context) {
             prefs[Keys.ONBOARDING_SEEN] = next.onboardingSeen
             prefs[Keys.HOLD_TO_STAMP] = next.holdToStamp
             prefs[Keys.BACKUP_FOLDER] = next.backupFolder
+            prefs[Keys.WORD_END_RUSH] = next.wordEndRush
+            prefs[Keys.INSTRUMENTAL_TAGS] = next.instrumentalTags
             prefs[Keys.STAMP_OFFSET] = next.stampOffsetMs
             prefs[Keys.KARAOKE_SCALE] = next.karaokeTextScale
             prefs[Keys.SHOW_WORD_TIMES] = next.showWordTimes

@@ -172,7 +172,7 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         val ttml = if (destination == SyncyyDestination.EXPORT) {
-            TtmlExporter.export(updatedProject)
+            TtmlExporter.export(updatedProject, prefs.wordEndRush, prefs.instrumentalTags)
         } else {
             ""
         }
@@ -369,7 +369,7 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
         if (line.isInstrumental) {
             updated[pointer.lineIndex] = line.copy(
                 instrumentalBeginMs = nowMs,
-                instrumentalEndMs = nowMs + TimingBalancer.DEFAULT_INSTRUMENTAL_DURATION_MS
+                instrumentalEndMs = null
             )
         } else {
             val words = line.words.toMutableList()
@@ -414,7 +414,7 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
         val updated = lines.toMutableList()
         val line = updated.getOrNull(pointer.lineIndex) ?: return false
         if (line.isInstrumental) {
-            updated[pointer.lineIndex] = line.copy(instrumentalBeginMs = nowMs)
+            updated[pointer.lineIndex] = line.copy(instrumentalBeginMs = nowMs, instrumentalEndMs = null)
         } else {
             val words = line.words.toMutableList()
             val w = words.getOrNull(pointer.wordIndex) ?: return false
@@ -441,7 +441,9 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
         updateProject { project ->
             project.copy(lines = project.lines.map { line ->
                 if (line.isInstrumental && line.id == id) {
-                    line.copy(instrumentalEndMs = now)
+                    // A quick tap leaves the end automatic
+                    val begin = line.instrumentalBeginMs ?: now
+                    if (now - begin >= 1000L) line.copy(instrumentalEndMs = now) else line
                 } else {
                     line.copy(words = line.words.map { w ->
                         if (w.id == id && w.beginMs != null && now > w.beginMs) w.copy(endMs = now) else w
@@ -842,7 +844,11 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
 
     fun exportTtml(uri: Uri) {
         viewModelScope.launch {
-            val ttml = TtmlExporter.export(_project.value)
+            val ttml = TtmlExporter.export(
+                _project.value,
+                uiState.value.preferences.wordEndRush,
+                uiState.value.preferences.instrumentalTags
+            )
             repo.exportTextToUri(uri, ttml)
                 .onSuccess { _snackbarEvents.tryEmit("Exported TTML successfully") }
                 .onFailure { _snackbarEvents.tryEmit("Failed to export TTML") }
@@ -850,7 +856,11 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     suspend fun prepareShareTtmlFile(): Result<File> {
-        val ttml = TtmlExporter.export(_project.value)
+        val ttml = TtmlExporter.export(
+                _project.value,
+                uiState.value.preferences.wordEndRush,
+                uiState.value.preferences.instrumentalTags
+            )
         val base = _project.value.metadata.title.ifBlank { "syncyy_lyrics" }
         return repo.writeShareCacheFile("$base.ttml", ttml)
     }

@@ -42,6 +42,7 @@ fun WaveformScrubber(
     isLoaded: Boolean,
     onSeek: (Long) -> Unit,
     onCycleSpeed: () -> Unit,
+    onSetSpeed: (Float) -> Unit,
     onPickAudio: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -86,18 +87,7 @@ fun WaveformScrubber(
 
             Spacer(Modifier.width(8.dp))
 
-            Surface(
-                onClick = onCycleSpeed,
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh
-            ) {
-                Text(
-                    text = "${playbackSpeed}x",
-                    style = TabularMonoStyle,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                )
-            }
+            SpeedButton(speed = playbackSpeed, onCycle = onCycleSpeed, onSetSpeed = onSetSpeed)
         }
 
         // Interactive waveform canvas

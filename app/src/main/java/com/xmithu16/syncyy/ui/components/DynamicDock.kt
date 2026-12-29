@@ -95,6 +95,7 @@ fun DynamicDock(
     onTogglePlayPause: () -> Unit,
     onRestartPlayback: () -> Unit,
     onCycleSpeed: () -> Unit,
+    onSetSpeed: (Float) -> Unit,
     onImportAudio: () -> Unit,
     onOpenLyricsSheet: () -> Unit,
     onSaveTtml: () -> Unit,
@@ -204,7 +205,8 @@ fun DynamicDock(
                             playbackSpeed = playbackSpeed,
                             onRestart = onRestartPlayback,
                             onTogglePlayPause = onTogglePlayPause,
-                            onCycleSpeed = onCycleSpeed
+                            onCycleSpeed = onCycleSpeed,
+                            onSetSpeed = onSetSpeed
                         )
                     }
 
@@ -459,7 +461,8 @@ private fun PreviewTransportDeck(
     playbackSpeed: Float,
     onRestart: () -> Unit,
     onTogglePlayPause: () -> Unit,
-    onCycleSpeed: () -> Unit
+    onCycleSpeed: () -> Unit,
+    onSetSpeed: (Float) -> Unit
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -508,23 +511,7 @@ private fun PreviewTransportDeck(
             }
         }
 
-        Surface(
-            onClick = onCycleSpeed,
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.75f),
-            modifier = Modifier.height(44.dp)
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.padding(horizontal = 14.dp)
-            ) {
-                Text(
-                    text = "${playbackSpeed}x",
-                    style = TabularMonoStyle,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
-        }
+        SpeedButton(speed = playbackSpeed, onCycle = onCycleSpeed, onSetSpeed = onSetSpeed)
     }
 }
 

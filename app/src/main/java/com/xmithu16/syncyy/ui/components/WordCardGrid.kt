@@ -6,6 +6,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -108,109 +110,99 @@ fun WordCardGrid(
             val lineTiming = balancedTimings[line.id]
             val isActiveLine = line.id in activeLineIds
 
+            val singerColor = when {
+                line.isInstrumental -> MaterialTheme.colorScheme.tertiary
+                !isDuet || line.singer == Singer.ONE -> MaterialTheme.colorScheme.primary
+                line.singer == Singer.TWO -> MaterialTheme.colorScheme.secondary
+                else -> MaterialTheme.colorScheme.tertiary
+            }
+            val done = if (line.isInstrumental) {
+                if (line.instrumentalBeginMs != null) 1 else 0
+            } else {
+                line.words.count { it.isStamped }
+            }
+            val total = if (line.isInstrumental) 1 else line.words.size.coerceAtLeast(1)
+            val cardShape = RoundedCornerShape(26.dp)
+
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(cardShape)
                     .background(
-                        if (isActiveLine) {
-                            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f)
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.55f)
-                        }
+                        if (isActiveLine) singerColor.copy(alpha = 0.14f)
+                        else MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.7f)
                     )
                     .border(
-                        width = 0.75.dp,
-                        color = if (isActiveLine) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                        } else {
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                        },
-                        shape = RoundedCornerShape(18.dp)
+                        width = if (isActiveLine) 1.5.dp else 0.75.dp,
+                        color = if (isActiveLine) singerColor else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                        shape = cardShape
                     )
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .padding(14.dp)
             ) {
-                // Line header: Line index + role badge + line range + menu
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    // Line number with a stamping progress ring. Tap to jump here
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(singerColor.copy(alpha = 0.16f))
+                            .clickable { onTapWord(WordPointer(lineIndex, 0)) }
                     ) {
+                        CircularProgressIndicator(
+                            progress = { done.toFloat() / total },
+                            color = singerColor,
+                            trackColor = Color.Transparent,
+                            strokeWidth = 2.5.dp,
+                            modifier = Modifier.size(40.dp)
+                        )
                         Text(
-                            text = "L${lineIndex + 1}",
+                            text = "${lineIndex + 1}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        val who = when {
+                            line.isInstrumental -> "Instrumental"
+                            isDuet && line.singer == Singer.ONE -> singerOne.ifBlank { "Singer 1" }
+                            isDuet && line.singer == Singer.TWO -> singerTwo.ifBlank { "Singer 2" }
+                            isDuet -> "Both"
+                            line.role == LineRole.BACKING -> "Backing"
+                            else -> "Vocal"
+                        }
+                        Text(
+                            text = if (isDuet && line.role == LineRole.BACKING) "$who • backing" else who,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = singerColor,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = if (lineTiming != null) {
+                                "${TtmlExporter.formatDisplayTime(lineTiming.beginMs)} → ${TtmlExporter.formatDisplayTime(lineTiming.endMs)}"
+                            } else {
+                                "Not stamped yet"
+                            },
                             style = TabularMonoStyle,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        if (line.role == LineRole.BACKING) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.secondaryContainer)
-                                    .padding(horizontal = 7.dp, vertical = 2.dp)
-                            ) {
-                                Text(
-                                    text = "BG VOCAL",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                                )
-                            }
-                        } else if (line.role == LineRole.INSTRUMENTAL) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f))
-                                    .padding(horizontal = 7.dp, vertical = 2.dp)
-                            ) {
-                                Text(
-                                    text = "INSTRUMENTAL",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.tertiary
-                                )
-                            }
-                        }
-                        if (isDuet && !line.isInstrumental) {
-                            Text(
-                                text = when (line.singer) {
-                                    Singer.ONE -> singerOne.ifBlank { "Singer 1" }
-                                    Singer.TWO -> singerTwo.ifBlank { "Singer 2" }
-                                    Singer.BOTH -> "Both"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = when (line.singer) {
-                                    Singer.ONE -> MaterialTheme.colorScheme.primary
-                                    Singer.TWO -> MaterialTheme.colorScheme.secondary
-                                    Singer.BOTH -> MaterialTheme.colorScheme.tertiary
-                                },
-                                maxLines = 1
-                            )
-                        }
-                        if (lineTiming != null) {
-                            Text(
-                                text = "${TtmlExporter.formatDisplayTime(lineTiming.beginMs)} → ${TtmlExporter.formatDisplayTime(lineTiming.endMs)}",
-                                style = TabularMonoStyle,
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
-                            )
-                        }
                     }
 
-                    IconButton(
-                        onClick = { onOpenLineMenu(lineIndex) },
-                        modifier = Modifier.size(28.dp)
-                    ) {
+                    IconButton(onClick = { onOpenLineMenu(lineIndex) }, modifier = Modifier.size(40.dp)) {
                         Icon(
                             imageVector = Icons.Rounded.MoreHoriz,
                             contentDescription = "Line options",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
 
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(10.dp))
 
                 if (line.isInstrumental) {
                     val ptr = WordPointer(lineIndex, 0)
@@ -218,15 +210,10 @@ fun WordCardGrid(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(20.dp))
                             .background(
-                                if (isSelected) MaterialTheme.colorScheme.primaryContainer
+                                if (isSelected || isActiveLine) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.22f)
                                 else MaterialTheme.colorScheme.surfaceContainerHigh
-                            )
-                            .border(
-                                width = if (isSelected) 1.dp else 0.5.dp,
-                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                                shape = RoundedCornerShape(12.dp)
                             )
                             .combinedClickable(
                                 onClick = { onTapWord(ptr) },
@@ -235,20 +222,24 @@ fun WordCardGrid(
                                     onLongPressWord(ptr)
                                 }
                             )
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.MusicNote,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.tertiary,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(18.dp)
                         )
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(10.dp))
                         Text(
-                            text = "Instrumental Break",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium
+                            text = when {
+                                lineTiming != null -> "Break • " +
+                                    String.format(java.util.Locale.US, "%.1f s", (lineTiming.endMs - lineTiming.beginMs) / 1000f)
+                                isSelected -> "Tap STAMP when the break starts"
+                                else -> "Instrumental break"
+                            },
+                            style = MaterialTheme.typography.bodyLarge
                         )
                     }
                 } else {

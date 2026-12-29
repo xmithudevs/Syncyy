@@ -35,6 +35,7 @@ object SyncedImporter {
             val spans = p.getElementsByTagName("span")
             val main = mutableListOf<LyricWord>()
             val backing = mutableListOf<LyricWord>()
+            var previous: Element? = null
             for (j in 0 until spans.length) {
                 val span = spans.item(j) as Element
                 val begin = time(span.getAttribute("begin"))
@@ -44,7 +45,16 @@ object SyncedImporter {
                 if (word.text.isEmpty()) continue
                 val inBacking = (span.parentNode as? Element)?.getAttribute("ttm:role") == "x-bg" ||
                     span.getAttribute("ttm:role") == "x-bg"
-                if (inBacking) backing += word else main += word
+                val target = if (inBacking) backing else main
+                // No space after the previous span means same word
+                val before = previous
+                if (before != null && span.previousSibling?.isSameNode(before) == true && target.isNotEmpty()) {
+                    val last = target.removeAt(target.lastIndex)
+                    target += last.copy(text = last.text + word.text, endMs = word.endMs)
+                } else {
+                    target += word
+                }
+                previous = span
             }
             if (main.isNotEmpty()) result += LyricLine(words = main, singer = singer)
             if (backing.isNotEmpty()) result += LyricLine(words = backing, role = LineRole.BACKING, singer = singer)

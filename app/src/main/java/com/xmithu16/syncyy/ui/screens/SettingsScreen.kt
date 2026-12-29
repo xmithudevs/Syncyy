@@ -190,6 +190,20 @@ fun SettingsScreen(
                     }
                 }
 
+                SectionCard("TTML export") {
+                    SliderRow(
+                        "Fast word endings",
+                        if (prefs.wordEndRush == 0f) "Off" else "${(prefs.wordEndRush * 100).roundToInt()}%",
+                        prefs.wordEndRush,
+                        0f..1f
+                    ) { v -> onUpdate { it.copy(wordEndRush = if (v < 0.05f) 0f else v) } }
+                    SwitchRow(
+                        "Instrumental tags",
+                        "Off leaves a gap, which most Apple Music style players turn into dots",
+                        prefs.instrumentalTags
+                    ) { on -> onUpdate { it.copy(instrumentalTags = on) } }
+                }
+
                 SectionCard("Advanced") {
                     SliderRow("Reaction offset", "${prefs.stampOffsetMs} ms earlier", prefs.stampOffsetMs.toFloat(), 0f..400f) { v ->
                         onUpdate { it.copy(stampOffsetMs = (v / 10).roundToInt() * 10) }

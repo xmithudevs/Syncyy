@@ -69,6 +69,7 @@ fun StudioScreen(
     onAiSync: () -> Unit,
     onSeek: (Long) -> Unit,
     onCycleSpeed: () -> Unit,
+    onSetSpeed: (Float) -> Unit,
     onToggleTimingMode: () -> Unit,
     onTapWord: (WordPointer) -> Unit,
     onLongPressWord: (WordPointer) -> Unit,
@@ -167,6 +168,7 @@ fun StudioScreen(
             isLoaded = state.player.isLoaded,
             onSeek = onSeek,
             onCycleSpeed = onCycleSpeed,
+            onSetSpeed = onSetSpeed,
             onPickAudio = onPickAudio
         )
 

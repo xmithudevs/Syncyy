@@ -32,11 +32,35 @@ object TimingBalancer {
         mode: TimingMode,
         audioDurationMs: Long = 0L
     ): Map<String, BalancedLineTiming> {
+        @Suppress("NAME_SHADOWING")
+        val lines = closeBreaks(lines)
         if (lines.none { it.singer == Singer.TWO }) return balanceTrack(lines, mode, audioDurationMs)
         val (second, first) = lines.partition { it.singer == Singer.TWO && !it.isInstrumental }
         val merged = balanceTrack(first, mode, audioDurationMs) + balanceTrack(second, mode, audioDurationMs)
         return LinkedHashMap<String, BalancedLineTiming>().apply {
             lines.forEach { line -> merged[line.id]?.let { put(line.id, it) } }
+        }
+    }
+
+    /** A break with no held end lasts until whatever is stamped next. */
+    private fun closeBreaks(lines: List<LyricLine>): List<LyricLine> = lines.mapIndexed { index, line ->
+        val begin = line.instrumentalBeginMs
+        val end = line.instrumentalEndMs
+        // Older projects saved a fixed 3 second end, treat that as automatic too
+        if (!line.isInstrumental || begin == null ||
+            (end != null && end != begin + DEFAULT_INSTRUMENTAL_DURATION_MS)
+        ) {
+            line
+        } else {
+            val next = lines.drop(index + 1).firstNotNullOfOrNull { later ->
+                val start = if (later.isInstrumental) {
+                    later.instrumentalBeginMs
+                } else {
+                    later.words.firstNotNullOfOrNull { it.beginMs }
+                }
+                start?.takeIf { it > begin }
+            }
+            if (next == null) line else line.copy(instrumentalEndMs = next)
         }
     }
 
@@ -151,6 +175,16 @@ object TimingBalancer {
                     beginMs = begin,
                     endMs = end
                 )
+            }
+        }
+
+        // Words must not ring on into an instrumental break
+        if (mode == TimingMode.BALANCED) {
+            lines.filter { it.isInstrumental }.mapNotNull { it.instrumentalBeginMs }.forEach { breakAt ->
+                resolvedWords.entries.forEach { entry ->
+                    val word = entry.value
+                    if (word.beginMs < breakAt && word.endMs > breakAt) entry.setValue(word.copy(endMs = breakAt))
+                }
             }
         }
 

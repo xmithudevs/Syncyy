@@ -297,6 +297,7 @@ class MainActivity : ComponentActivity() {
                                             },
                                             onSeek = { viewModel.seekTo(it) },
                                             onCycleSpeed = cycleSpeed,
+                                            onSetSpeed = { viewModel.setPlaybackSpeed(it) },
                                             onToggleTimingMode = { viewModel.toggleTimingMode() },
                                             onTapWord = { ptr -> viewModel.selectWord(ptr, seekIfStamped = true) },
                                             onLongPressWord = { ptr -> editingPointer = ptr },
@@ -367,6 +368,7 @@ class MainActivity : ComponentActivity() {
                             onTogglePlayPause = { viewModel.togglePlayPause() },
                             onRestartPlayback = { viewModel.seekTo(0L) },
                             onCycleSpeed = cycleSpeed,
+                            onSetSpeed = { viewModel.setPlaybackSpeed(it) },
                             onImportAudio = launchAudioPicker,
                             onOpenLyricsSheet = { showLyricsSheet = true },
                             onSaveTtml = {
