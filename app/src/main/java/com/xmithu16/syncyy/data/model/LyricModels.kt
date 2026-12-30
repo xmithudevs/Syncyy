@@ -29,7 +29,9 @@ data class LyricWord(
     val id: String = UUID.randomUUID().toString(),
     val text: String,
     val beginMs: Long? = null,
-    val endMs: Long? = null
+    val endMs: Long? = null,
+    /** The end was set by hand, so it is kept exactly. */
+    val customEnd: Boolean = false
 ) {
     val isStamped: Boolean
         get() = beginMs != null

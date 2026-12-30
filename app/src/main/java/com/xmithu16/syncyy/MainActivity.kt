@@ -50,6 +50,9 @@ import com.xmithu16.syncyy.ui.components.GlassSettings
 import com.xmithu16.syncyy.ui.components.LocalGlassSettings
 import com.xmithu16.syncyy.ui.screens.SettingsScreen
 import com.xmithu16.syncyy.ui.components.DynamicDock
+import com.xmithu16.syncyy.ui.components.LocalPitchControl
+import com.xmithu16.syncyy.ui.components.PitchControl
+import com.xmithu16.syncyy.ui.components.WhatsNewDialog
 import com.xmithu16.syncyy.ui.components.LyricsImportSheet
 import com.xmithu16.syncyy.ui.components.SessionsDrawerSheet
 import com.xmithu16.syncyy.ui.screens.OnboardingScreen
@@ -101,6 +104,7 @@ class MainActivity : ComponentActivity() {
             SyncyyTheme(theme = prefs.theme, mode = prefs.themeMode, albumColor = albumColor?.let { Color(it) }) {
               CompositionLocalProvider(
                 LocalHapticFeedback provides haptics,
+                LocalPitchControl provides PitchControl(state.player.pitchSemitones) { viewModel.setPitch(it) },
                 LocalGlassSettings provides GlassSettings(
                     prefs.glassEnabled, prefs.glassStrength, prefs.glassBlur, prefs.glassTint
                 )
@@ -113,6 +117,8 @@ class MainActivity : ComponentActivity() {
                 var showLyricsSheet by remember { mutableStateOf(false) }
                 var editingPointer by remember { mutableStateOf<WordPointer?>(null) }
                 var showAboutSheet by remember { mutableStateOf(false) }
+                var showWhatsNew by remember { mutableStateOf(false) }
+                val version = remember { packageManager.getPackageInfo(packageName, 0).versionName.orEmpty() }
                 var showGeminiKeyPrompt by remember { mutableStateOf(false) }
                 // null = hidden, true = triggered by Back (exit app), false = triggered by "+" New Session
                 var pendingUnsavedExit by remember { mutableStateOf<Boolean?>(null) }
@@ -200,7 +206,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f)
+                val speeds = listOf(0.25f, 0.5f, 0.75f, 1.0f, 1.25f, 1.5f)
                 val cycleSpeed = {
                     val curIdx = speeds.indexOfFirst { kotlin.math.abs(it - state.player.playbackSpeed) < 0.05f }
                     val next = speeds[(curIdx + 1) % speeds.size]
@@ -309,7 +315,9 @@ class MainActivity : ComponentActivity() {
                                             loop = loop,
                                             onCycleLoop = { viewModel.cycleLoop() },
                                             stampFilter = stampFilter,
-                                            onSetStampFilter = { viewModel.setStampFilter(it) }
+                                            onSetStampFilter = { viewModel.setStampFilter(it) },
+                                            onUndo = { viewModel.undo() },
+                                            onRedo = { viewModel.redo() }
                                         )
 
                                     SyncyyDestination.PREVIEW -> KaraokePreviewScreen(
@@ -355,13 +363,17 @@ class MainActivity : ComponentActivity() {
                             hasAudio = state.player.isLoaded,
                             isPlaying = state.player.isPlaying,
                             playbackSpeed = state.player.playbackSpeed,
-                            canUndo = state.canUndo,
+                            seekBackMs = prefs.seekBackMs,
+                            seekForwardMs = prefs.seekForwardMs,
+                            onSeekBy = { viewModel.seekBy(it) },
+                            onSetSeekStep = { forward, ms ->
+                                viewModel.updatePreferences {
+                                    if (forward) it.copy(seekForwardMs = ms) else it.copy(seekBackMs = ms)
+                                }
+                            },
                             onSelectDestination = { viewModel.setDestination(it) },
                             onStamp = { viewModel.stampCurrentWord() },
                             onRestamp = { viewModel.restampSelectedWord() },
-                            onUndo = { viewModel.undo() },
-                            canRedo = state.canRedo,
-                            onRedo = { viewModel.redo() },
                             holdToStamp = prefs.holdToStamp,
                             onStampPress = { viewModel.stampPress() },
                             onStampRelease = { viewModel.stampRelease() },
@@ -410,7 +422,13 @@ class MainActivity : ComponentActivity() {
                             onSetLineRole = { idx, role -> viewModel.setLineRole(idx, role) },
                             onAddInstrumentalAfter = { idx -> viewModel.addInstrumentalAfter(idx) },
                             onDeleteLine = { idx -> viewModel.deleteLine(idx) },
-                            onSetSinger = { idx, singer -> viewModel.setLineSinger(idx, singer) }
+                            onSetSinger = { idx, singer -> viewModel.setLineSinger(idx, singer) },
+                            timing = state.balancedTimings[line.id]?.words?.get(line.words.getOrNull(ptr.wordIndex)?.id),
+                            earliestMs = line.words.getOrNull(ptr.wordIndex - 1)?.beginMs?.plus(120L)
+                                ?: ((line.words.getOrNull(ptr.wordIndex)?.beginMs ?: 0L) - 1500L).coerceAtLeast(0L),
+                            latestMs = line.words.getOrNull(ptr.wordIndex + 1)?.beginMs,
+                            onSetTiming = { p, begin, end -> viewModel.setWordTiming(p, begin, end) },
+                            onPlayRange = { begin, end -> viewModel.playRange(begin, end) }
                         )
                     } else {
                         editingPointer = null
@@ -430,8 +448,17 @@ class MainActivity : ComponentActivity() {
                             showAboutSheet = false
                             viewModel.updatePreferences { it.copy(onboardingSeen = false) }
                         },
+                        onShowWhatsNew = { showWhatsNew = true },
                         onClose = { showAboutSheet = false }
                     )
+                }
+
+                // Shown once after each update, and from Settings
+                if (prefs.loaded && prefs.onboardingSeen && (showWhatsNew || prefs.lastSeenVersion != version)) {
+                    WhatsNewDialog(version) {
+                        showWhatsNew = false
+                        viewModel.updatePreferences { it.copy(lastSeenVersion = version) }
+                    }
                 }
 
                 if (showGeminiKeyPrompt) {
@@ -510,7 +537,7 @@ class MainActivity : ComponentActivity() {
                     // Surface stops taps reaching the screen underneath
                     Surface(Modifier.fillMaxSize()) {
                         OnboardingScreen(
-                            onDone = { viewModel.updatePreferences { it.copy(onboardingSeen = true) } }
+                            onDone = { viewModel.updatePreferences { it.copy(onboardingSeen = true, lastSeenVersion = version) } }
                         )
                     }
                 }

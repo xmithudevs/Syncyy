@@ -8,7 +8,7 @@ import java.util.Locale
 
 object TtmlExporter {
 
-    fun export(project: LyricProject, wordEndRush: Float = 0f, instrumentalTags: Boolean = true): String {
+    fun export(project: LyricProject, instrumentalTags: Boolean = true): String {
         val balanced = TimingBalancer.balance(
             lines = project.lines,
             mode = project.timingMode,
@@ -97,12 +97,9 @@ object TtmlExporter {
 
             timedWords.forEachIndexed { idx, (word, wt) ->
                 if (idx > 0) sb.append(" ")
-                // Spans with no space between them are syllables of one word
-                pieces(word.text, wt.beginMs, wt.endMs, wordEndRush).forEach { (text, begin, end) ->
-                    sb.append(
-                        """<span begin="${formatTtmlTime(begin)}" end="${formatTtmlTime(end)}">${escapeXml(text)}</span>"""
-                    )
-                }
+                sb.append(
+                    """<span begin="${formatTtmlTime(wt.beginMs)}" end="${formatTtmlTime(wt.endMs)}">${escapeXml(word.text)}</span>"""
+                )
             }
 
             if (line.role == LineRole.BACKING) {
@@ -116,26 +113,6 @@ object TtmlExporter {
         sb.appendLine("  </body>")
         sb.append("</tt>")
         return sb.toString()
-    }
-
-    /**
-     * Splits a longer word so a player's letter fill speeds up on the ending.
-     * Only Latin script is split, other scripts would break mid-character.
-     */
-    private fun pieces(text: String, begin: Long, end: Long, rush: Float): List<Triple<String, Long, Long>> {
-        val latin = text.all { !it.isLetter() || Character.UnicodeScript.of(it.code) == Character.UnicodeScript.LATIN } &&
-            text.none { it.isSurrogate() || it.category == CharCategory.NON_SPACING_MARK }
-        if (rush <= 0f || text.length < 4 || end - begin < 300L || !latin) {
-            return listOf(Triple(text, begin, end))
-        }
-        val headLength = (text.length * 6 + 9) / 10
-        val fraction = headLength.toFloat() / text.length
-        val share = fraction + rush.coerceAtMost(1f) * (1f - fraction) * 0.6f
-        val split = begin + ((end - begin) * share).toLong()
-        return listOf(
-            Triple(text.substring(0, headLength), begin, split),
-            Triple(text.substring(headLength), split, end)
-        )
     }
 
     fun formatTtmlTime(ms: Long): String {

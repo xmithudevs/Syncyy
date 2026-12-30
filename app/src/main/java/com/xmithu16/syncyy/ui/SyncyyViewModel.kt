@@ -172,7 +172,7 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         val ttml = if (destination == SyncyyDestination.EXPORT) {
-            TtmlExporter.export(updatedProject, prefs.wordEndRush, prefs.instrumentalTags)
+            TtmlExporter.export(updatedProject, prefs.instrumentalTags)
         } else {
             ""
         }
@@ -324,6 +324,50 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setPlaybackSpeed(speed: Float) = audioPlayer.setSpeed(speed)
 
+    fun setPitch(semitones: Int) = audioPlayer.setPitch(semitones)
+
+    fun seekBy(deltaMs: Long) = audioPlayer.seekTo(audioPlayer.currentPositionMs() + deltaMs)
+
+    private var rangeJob: Job? = null
+
+    /** Plays one word so its timing can be checked by ear. */
+    fun playRange(beginMs: Long, endMs: Long) {
+        rangeJob?.cancel()
+        audioPlayer.seekTo(beginMs)
+        audioPlayer.play()
+        rangeJob = viewModelScope.launch {
+            var waited = 0L
+            while (audioPlayer.currentPositionMs() < endMs && waited < 30_000L) {
+                delay(10L)
+                waited += 10L
+            }
+            audioPlayer.pause()
+        }
+    }
+
+    /** Sets when one word starts and ends. The word before is trimmed so it doesn't overlap. */
+    fun setWordTiming(pointer: WordPointer, beginMs: Long, endMs: Long) {
+        val lines = _project.value.lines.toMutableList()
+        val word = lines.getOrNull(pointer.lineIndex)?.words?.getOrNull(pointer.wordIndex) ?: return
+        pushUndo()
+        fun put(at: WordPointer, change: (LyricWord) -> LyricWord) {
+            val words = lines[at.lineIndex].words.toMutableList()
+            words[at.wordIndex] = change(words[at.wordIndex])
+            lines[at.lineIndex] = lines[at.lineIndex].copy(words = words)
+        }
+        put(pointer) { word.copy(beginMs = beginMs, endMs = endMs, customEnd = true) }
+        val flat = buildStampPointers(lines)
+        flat.getOrNull(flat.indexOf(pointer) - 1)?.let { before ->
+            if (!lines[before.lineIndex].isInstrumental && lines[before.lineIndex].singer == lines[pointer.lineIndex].singer) {
+                put(before) { prev ->
+                    val end = prev.endMs
+                    if (end != null && end > beginMs) prev.copy(endMs = beginMs) else prev
+                }
+            }
+        }
+        updateProject { it.copy(lines = lines) }
+    }
+
     fun selectWord(pointer: WordPointer, seekIfStamped: Boolean = true) {
         _selectedPointer.value = pointer
         if (seekIfStamped) {
@@ -374,7 +418,7 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
         } else {
             val words = line.words.toMutableList()
             val word = words.getOrNull(pointer.wordIndex) ?: return false
-            words[pointer.wordIndex] = word.copy(beginMs = nowMs, endMs = null)
+            words[pointer.wordIndex] = word.copy(beginMs = nowMs, endMs = null, customEnd = false)
             updated[pointer.lineIndex] = line.copy(words = words)
         }
 
@@ -846,7 +890,6 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             val ttml = TtmlExporter.export(
                 _project.value,
-                uiState.value.preferences.wordEndRush,
                 uiState.value.preferences.instrumentalTags
             )
             repo.exportTextToUri(uri, ttml)
@@ -858,7 +901,6 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
     suspend fun prepareShareTtmlFile(): Result<File> {
         val ttml = TtmlExporter.export(
                 _project.value,
-                uiState.value.preferences.wordEndRush,
                 uiState.value.preferences.instrumentalTags
             )
         val base = _project.value.metadata.title.ifBlank { "syncyy_lyrics" }

@@ -166,14 +166,15 @@ class SyncyyDomainTests {
     }
 
     @Test
-    fun `fast word endings split a word and reopen as one`() {
-        val line = LyricLine(words = listOf(LyricWord(text = "heart", beginMs = 1000L, endMs = 2000L)))
-        val ttml = TtmlExporter.export(LyricProject(lines = listOf(line)), wordEndRush = 0.5f)
-        assertTrue(ttml.contains(">hea</span><span"))
-        val word = SyncedImporter.parse(ttml).single().words.single()
-        assertEquals("heart", word.text)
-        assertEquals(1000L, word.beginMs)
-        assertEquals(2000L, word.endMs)
+    fun `hand set word end is exported exactly and words stay whole`() {
+        val line = LyricLine(
+            words = listOf(
+                LyricWord(text = "known", beginMs = 1000L, endMs = 1950L, customEnd = true),
+                LyricWord(text = "now", beginMs = 2000L)
+            )
+        )
+        val ttml = TtmlExporter.export(LyricProject(lines = listOf(line)))
+        assertTrue(ttml.contains("""end="00:01.950">known</span>"""))
     }
 
     @Test

@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import com.xmithu16.syncyy.data.persistence.AppTheme
 import com.xmithu16.syncyy.data.persistence.SyncyyPreferences
 import com.xmithu16.syncyy.data.persistence.ThemeMode
+import com.xmithu16.syncyy.data.persistence.WordMarker
 import com.xmithu16.syncyy.ui.components.LegalDocType
 import com.xmithu16.syncyy.ui.components.LegalRow
 import com.xmithu16.syncyy.ui.components.SectionCard
@@ -66,6 +67,7 @@ fun SettingsScreen(
     onClearTimings: () -> Unit,
     onChooseBackupFolder: () -> Unit,
     onReplayIntro: () -> Unit,
+    onShowWhatsNew: () -> Unit,
     onClose: () -> Unit
 ) {
     var apiKey by remember(prefs.geminiApiKey) { mutableStateOf(prefs.geminiApiKey) }
@@ -181,6 +183,18 @@ fun SettingsScreen(
                     }
                 }
 
+                SectionCard("Current word style") {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        WordMarker.entries.forEach { marker ->
+                            FilterChip(
+                                selected = prefs.wordMarker == marker,
+                                onClick = { onUpdate { it.copy(wordMarker = marker) } },
+                                label = { Text(marker.label) }
+                            )
+                        }
+                    }
+                }
+
                 SectionCard("Karaoke") {
                     SwitchRow("Glow style (beta)", "Glowing words, blurred inactive lines (Android 12+)", prefs.appleMusicBetaStyle) { on ->
                         onUpdate { it.copy(appleMusicBetaStyle = on) }
@@ -191,12 +205,6 @@ fun SettingsScreen(
                 }
 
                 SectionCard("TTML export") {
-                    SliderRow(
-                        "Fast word endings",
-                        if (prefs.wordEndRush == 0f) "Off" else "${(prefs.wordEndRush * 100).roundToInt()}%",
-                        prefs.wordEndRush,
-                        0f..1f
-                    ) { v -> onUpdate { it.copy(wordEndRush = if (v < 0.05f) 0f else v) } }
                     SwitchRow(
                         "Instrumental tags",
                         "Off leaves a gap, which most Apple Music style players turn into dots",
@@ -248,6 +256,7 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant
                     )
+                    TextButton(onClick = onShowWhatsNew) { Text("What's new") }
                     LegalRow(Icons.Rounded.Copyright, "Copyright", "© 2026 xMithu16") { legalDoc = LegalDocType.COPYRIGHT }
                     LegalRow(Icons.Rounded.PrivacyTip, "Privacy Policy", "How your data is handled") { legalDoc = LegalDocType.PRIVACY }
                     LegalRow(Icons.Rounded.Description, "Terms & Conditions", "Usage terms") { legalDoc = LegalDocType.TERMS }

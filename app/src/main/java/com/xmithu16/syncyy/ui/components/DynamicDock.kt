@@ -39,11 +39,9 @@ import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Redo
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.TouchApp
-import androidx.compose.material.icons.rounded.Undo
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -82,13 +80,13 @@ fun DynamicDock(
     hasAudio: Boolean,
     isPlaying: Boolean,
     playbackSpeed: Float,
-    canUndo: Boolean,
+    seekBackMs: Int,
+    seekForwardMs: Int,
+    onSeekBy: (Long) -> Unit,
+    onSetSeekStep: (Boolean, Int) -> Unit,
     onSelectDestination: (SyncyyDestination) -> Unit,
     onStamp: () -> Unit,
     onRestamp: () -> Unit,
-    onUndo: () -> Unit,
-    canRedo: Boolean,
-    onRedo: () -> Unit,
     holdToStamp: Boolean,
     onStampPress: () -> Unit,
     onStampRelease: () -> Unit,
@@ -166,14 +164,11 @@ fun DynamicDock(
                             StudioStampDeck(
                                 isPlaying = isPlaying,
                                 hasAudio = audioReady,
-                                canUndo = canUndo,
                                 onTogglePlayPause = onTogglePlayPause,
-                                onUndo = {
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onUndo()
-                                },
-                                canRedo = canRedo,
-                                onRedo = onRedo,
+                                seekBackMs = seekBackMs,
+                                seekForwardMs = seekForwardMs,
+                                onSeekBy = onSeekBy,
+                                onSetSeekStep = onSetSeekStep,
                                 holdToStamp = holdToStamp,
                                 onStampPress = {
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -236,13 +231,13 @@ fun DynamicDock(
 private fun StudioStampDeck(
     isPlaying: Boolean,
     hasAudio: Boolean,
-    canUndo: Boolean,
     onTogglePlayPause: () -> Unit,
-    onUndo: () -> Unit,
+    seekBackMs: Int,
+    seekForwardMs: Int,
+    onSeekBy: (Long) -> Unit,
+    onSetSeekStep: (Boolean, Int) -> Unit,
     onRestamp: () -> Unit,
     onStamp: () -> Unit,
-    canRedo: Boolean,
-    onRedo: () -> Unit,
     holdToStamp: Boolean,
     onStampPress: () -> Unit,
     onStampRelease: () -> Unit
@@ -281,38 +276,8 @@ private fun StudioStampDeck(
             }
         }
 
-        // Undo button
-        IconButton(
-            onClick = onUndo,
-            enabled = canUndo,
-            modifier = Modifier
-                .size(44.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f))
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Undo,
-                contentDescription = "Undo",
-                tint = if (canUndo) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
-                modifier = Modifier.size(20.dp)
-            )
-        }
-
-        IconButton(
-            onClick = onRedo,
-            enabled = canRedo,
-            modifier = Modifier
-                .size(44.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f))
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Redo,
-                contentDescription = "Redo",
-                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (canRedo) 1f else 0.35f),
-                modifier = Modifier.size(20.dp)
-            )
-        }
+        SeekButton(false, seekBackMs, hasAudio, onSeekBy, { onSetSeekStep(false, it) })
+        SeekButton(true, seekForwardMs, hasAudio, onSeekBy, { onSetSeekStep(true, it) })
 
         // Re-stamp button
         IconButton(

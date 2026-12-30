@@ -22,6 +22,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -31,6 +32,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,7 +64,7 @@ import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-private const val MIN_SPEED = 0.5f
+private const val MIN_SPEED = 0.25f
 private const val MAX_SPEED = 2f
 
 private fun label(speed: Float) =
@@ -71,7 +73,7 @@ private fun label(speed: Float) =
 private fun snap(speed: Float) = (speed.coerceIn(MIN_SPEED, MAX_SPEED) * 20).roundToInt() / 20f
 
 /** Opens above the button when there is room, otherwise below it. */
-private object AboveOrBelow : PopupPositionProvider {
+internal object AboveOrBelow : PopupPositionProvider {
     override fun calculatePosition(
         anchorBounds: IntRect,
         windowSize: IntSize,
@@ -84,6 +86,11 @@ private object AboveOrBelow : PopupPositionProvider {
         return IntOffset(x, if (above >= 0) above else anchorBounds.bottom)
     }
 }
+
+/** Pitch in semitones, shared by every speed button. */
+data class PitchControl(val semitones: Int = 0, val set: (Int) -> Unit = {})
+
+val LocalPitchControl = compositionLocalOf { PitchControl() }
 
 /** Tap to cycle speeds; press and hold for a liquid slider. */
 @Composable
@@ -180,6 +187,15 @@ fun SpeedButton(
                                 change(MIN_SPEED + fraction * (MAX_SPEED - MIN_SPEED))
                             }
                             TextButton(onClick = { change(1f) }) { Text("1x") }
+                            val pitch = LocalPitchControl.current
+                            Text("Pitch", style = MaterialTheme.typography.labelSmall)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(onClick = { pitch.set(pitch.semitones - 1) }) { Text("−") }
+                                TextButton(onClick = { pitch.set(0) }) {
+                                    Text(if (pitch.semitones > 0) "+${pitch.semitones}" else "${pitch.semitones}")
+                                }
+                                TextButton(onClick = { pitch.set(pitch.semitones + 1) }) { Text("+") }
+                            }
                         }
                     }
                 }

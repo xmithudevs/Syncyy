@@ -22,6 +22,7 @@ data class AudioPlayerState(
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val playbackSpeed: Float = 1.0f,
+    val pitchSemitones: Int = 0,
     val errorMessage: String? = null
 )
 
@@ -106,10 +107,13 @@ class SyncyyAudioPlayer(
         _state.value = _state.value.copy(positionMs = target)
     }
 
-    fun setSpeed(speed: Float) {
-        val clamped = speed.coerceIn(0.5f, 2.0f)
-        exoPlayer.playbackParameters = PlaybackParameters(clamped)
-        _state.value = _state.value.copy(playbackSpeed = clamped)
+    fun setSpeed(speed: Float) = apply(speed.coerceIn(0.25f, 2.0f), _state.value.pitchSemitones)
+
+    fun setPitch(semitones: Int) = apply(_state.value.playbackSpeed, semitones.coerceIn(-12, 12))
+
+    private fun apply(speed: Float, semitones: Int) {
+        exoPlayer.playbackParameters = PlaybackParameters(speed, Math.pow(2.0, semitones / 12.0).toFloat())
+        _state.value = _state.value.copy(playbackSpeed = speed, pitchSemitones = semitones)
     }
 
     fun currentPositionMs(): Long = exoPlayer.currentPosition.coerceAtLeast(0L)

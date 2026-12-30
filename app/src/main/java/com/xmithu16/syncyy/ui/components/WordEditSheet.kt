@@ -31,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -42,7 +43,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.xmithu16.syncyy.data.model.BalancedWordTiming
 import com.xmithu16.syncyy.data.model.LineRole
+import com.xmithu16.syncyy.domain.TtmlExporter
+import com.xmithu16.syncyy.ui.theme.TabularMonoStyle
 import com.xmithu16.syncyy.data.model.Singer
 import com.xmithu16.syncyy.data.model.LyricLine
 import com.xmithu16.syncyy.data.model.WordPointer
@@ -63,7 +67,12 @@ fun WordEditSheet(
     onSetLineRole: (Int, LineRole) -> Unit,
     onAddInstrumentalAfter: (Int) -> Unit,
     onDeleteLine: (Int) -> Unit,
-    onSetSinger: (Int, Singer) -> Unit
+    onSetSinger: (Int, Singer) -> Unit,
+    timing: BalancedWordTiming?,
+    earliestMs: Long,
+    latestMs: Long?,
+    onSetTiming: (WordPointer, Long, Long) -> Unit,
+    onPlayRange: (Long, Long) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val word = line.words.getOrNull(pointer.wordIndex)
@@ -113,6 +122,19 @@ fun WordEditSheet(
                     ) {
                         Text("Save")
                     }
+                }
+
+                if (word.isStamped && timing != null) {
+                    WordTimingControl(
+                        beginMs = timing.beginMs,
+                        endMs = timing.endMs,
+                        earliestMs = earliestMs,
+                        latestMs = latestMs ?: (timing.endMs + 3000L),
+                        onChange = { begin, end -> onSetTiming(pointer, begin, end) },
+                        onPlay = { onPlayRange(timing.beginMs, timing.endMs) }
+                    )
+                } else {
+                    Text("Stamp this word to set its start and end.", style = MaterialTheme.typography.bodyMedium)
                 }
 
                 FlowRow(
@@ -286,5 +308,60 @@ fun WordEditSheet(
                 }
             }
         }
+    }
+}
+
+private const val MIN_WORD_MS = 120L
+
+/** When this one word starts filling and when it is fully sung. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun WordTimingControl(
+    beginMs: Long,
+    endMs: Long,
+    earliestMs: Long,
+    latestMs: Long,
+    onChange: (Long, Long) -> Unit,
+    onPlay: () -> Unit
+) {
+    val low = minOf(earliestMs, beginMs)
+    val high = maxOf(latestMs, endMs, low + MIN_WORD_MS)
+    var draft by remember(beginMs, endMs) { mutableStateOf(beginMs.toFloat()..endMs.toFloat()) }
+    val from = draft.start.toLong()
+    val to = draft.endInclusive.toLong()
+
+    fun apply(begin: Long, end: Long) {
+        val b = begin.coerceIn(low, high - MIN_WORD_MS)
+        val e = end.coerceIn(b + MIN_WORD_MS, high)
+        onChange(b, e)
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Word timing", style = MaterialTheme.typography.labelLarge)
+        Text(
+            "${TtmlExporter.formatDisplayTime(from)} → ${TtmlExporter.formatDisplayTime(to)}  (${to - from} ms)",
+            style = TabularMonoStyle,
+            color = MaterialTheme.colorScheme.primary
+        )
+        RangeSlider(
+            value = draft,
+            onValueChange = { draft = it },
+            valueRange = low.toFloat()..high.toFloat(),
+            onValueChangeFinished = { apply(draft.start.toLong(), draft.endInclusive.toLong()) }
+        )
+        listOf("Start" to true, "End" to false).forEach { (label, isStart) ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(44.dp))
+                listOf(-50L, -10L, 10L, 50L).forEach { step ->
+                    TextButton(
+                        onClick = {
+                            if (isStart) apply(beginMs + step, endMs) else apply(beginMs, endMs + step)
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text(if (step > 0) "+$step" else "$step") }
+                }
+            }
+        }
+        OutlinedButton(onClick = onPlay) { Text("Play this word") }
     }
 }

@@ -1,6 +1,14 @@
 package com.xmithu16.syncyy.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import com.xmithu16.syncyy.data.persistence.WordMarker
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -68,14 +76,14 @@ fun WordCardGrid(
     onTapWord: (WordPointer) -> Unit,
     onLongPressWord: (WordPointer) -> Unit,
     onOpenLineMenu: (Int) -> Unit,
-    contentPadding: PaddingValues = PaddingValues(bottom = 180.dp),
     modifier: Modifier = Modifier,
     showWordTimes: Boolean = true,
     isDuet: Boolean = false,
     singerOne: String = "",
     singerTwo: String = "",
     activeWordIds: Set<String> = emptySet(),
-    activeLineIds: Set<String> = emptySet()
+    activeLineIds: Set<String> = emptySet(),
+    marker: WordMarker = WordMarker.UNDERLINE
 ) {
     val listState = rememberLazyListState()
     val haptics = LocalHapticFeedback.current
@@ -87,21 +95,35 @@ fun WordCardGrid(
         }
     }
 
-    // Auto-scroll to active playback line during playback
-    LaunchedEffect(activePlaybackLineId, isPlaying) {
-        if (isPlaying && activePlaybackLineId != null) {
-            val idx = lines.indexOfFirst { it.id == activePlaybackLineId }
-            if (idx >= 0) {
-                listState.animateScrollToItem(idx)
-            }
+    // Like Apple Music: the line being worked on sits at the top and finished ones leave.
+    // While syncing that is the selected line, afterwards it follows the music.
+    val selectedLine = selectedPointer?.lineIndex?.let { lines.getOrNull(it) }
+    val syncing = selectedLine != null && if (selectedLine.isInstrumental) {
+        selectedLine.instrumentalBeginMs == null
+    } else {
+        selectedLine.words.any { !it.isStamped }
+    }
+    val playingIndex = lines.indexOfFirst { it.id == activePlaybackLineId }
+    val focus = if (syncing || !isPlaying) selectedPointer?.lineIndex ?: -1 else playingIndex
+
+    LaunchedEffect(focus) {
+        if (focus !in lines.indices) return@LaunchedEffect
+        val visible = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == focus }
+        if (visible != null) {
+            listState.animateScrollBy(visible.offset.toFloat(), tween(550, easing = FastOutSlowInEasing))
+        } else {
+            listState.animateScrollToItem(focus)
         }
     }
 
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+    // Room below the last line so it can reach the top too
+    val tail = (maxHeight - 120.dp).coerceAtLeast(180.dp)
     LazyColumn(
         state = listState,
-        contentPadding = contentPadding,
+        contentPadding = PaddingValues(bottom = tail),
         verticalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = modifier.fillMaxSize()
+        modifier = Modifier.fillMaxSize()
     ) {
         itemsIndexed(
             items = lines,
@@ -127,6 +149,12 @@ fun WordCardGrid(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    // Fade out while sliding off the top
+                    .graphicsLayer {
+                        val item = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == lineIndex }
+                        alpha = if (item == null || item.offset >= 0) 1f
+                        else (1f + item.offset * 1.4f / item.size).coerceIn(0f, 1f)
+                    }
                     .clip(cardShape)
                     .background(
                         if (isActiveLine) singerColor.copy(alpha = 0.14f)
@@ -259,6 +287,7 @@ fun WordCardGrid(
                                 isSelected = isSelected,
                                 isPlaybackActive = isPlaybackActive,
                                 isStamped = word.isStamped,
+                                marker = marker,
                                 onClick = { onTapWord(ptr) },
                                 onLongClick = {
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -271,6 +300,7 @@ fun WordCardGrid(
             }
         }
     }
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -281,6 +311,7 @@ private fun WordCardChip(
     isSelected: Boolean,
     isPlaybackActive: Boolean,
     isStamped: Boolean,
+    marker: WordMarker,
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
@@ -294,10 +325,15 @@ private fun WordCardChip(
         label = "WordCardScale"
     )
 
+    // Only the highlight style fills the card, the others draw a mark under the word
+    val fill = marker == WordMarker.HIGHLIGHT
+    val marked = isPlaybackActive || isSelected
+    val markColor = MaterialTheme.colorScheme.primary
+
     val bgColor by animateColorAsState(
         targetValue = when {
-            isPlaybackActive -> MaterialTheme.colorScheme.primary
-            isSelected -> MaterialTheme.colorScheme.primaryContainer
+            fill && isPlaybackActive -> MaterialTheme.colorScheme.primary
+            fill && isSelected -> MaterialTheme.colorScheme.primaryContainer
             isStamped -> MaterialTheme.colorScheme.surfaceContainerHigh
             else -> MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
         },
@@ -306,8 +342,7 @@ private fun WordCardChip(
 
     val borderColor by animateColorAsState(
         targetValue = when {
-            isPlaybackActive -> MaterialTheme.colorScheme.primary
-            isSelected -> MaterialTheme.colorScheme.primary
+            fill && marked -> MaterialTheme.colorScheme.primary
             isStamped -> MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
             else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
         },
@@ -315,8 +350,8 @@ private fun WordCardChip(
     )
 
     val textColor = when {
-        isPlaybackActive -> MaterialTheme.colorScheme.onPrimary
-        isSelected -> MaterialTheme.colorScheme.onPrimaryContainer
+        fill && isPlaybackActive -> MaterialTheme.colorScheme.onPrimary
+        fill && isSelected -> MaterialTheme.colorScheme.onPrimaryContainer
         else -> MaterialTheme.colorScheme.onSurface
     }
 
@@ -329,7 +364,7 @@ private fun WordCardChip(
             .clip(RoundedCornerShape(12.dp))
             .background(bgColor)
             .border(
-                width = if (isSelected || isPlaybackActive) 1.25.dp else 0.75.dp,
+                width = if (fill && marked) 1.25.dp else 0.75.dp,
                 color = borderColor,
                 shape = RoundedCornerShape(12.dp)
             )
@@ -337,7 +372,25 @@ private fun WordCardChip(
                 onClick = onClick,
                 onLongClick = onLongClick
             )
-            .padding(horizontal = 10.dp, vertical = 7.dp),
+            .drawBehind {
+                if (!marked || fill) return@drawBehind
+                val y = size.height - 4.dp.toPx()
+                val x = size.width / 2f
+                val stroke = 2.5.dp.toPx()
+                when (marker) {
+                    WordMarker.UNDERLINE -> drawLine(
+                        markColor, Offset(10.dp.toPx(), y), Offset(size.width - 10.dp.toPx(), y), stroke, StrokeCap.Round
+                    )
+                    WordMarker.DOT -> drawCircle(markColor, 3.dp.toPx(), Offset(x, y))
+                    WordMarker.CROSS -> {
+                        val r = 3.dp.toPx()
+                        drawLine(markColor, Offset(x - r, y - r), Offset(x + r, y + r), stroke, StrokeCap.Round)
+                        drawLine(markColor, Offset(x - r, y + r), Offset(x + r, y - r), stroke, StrokeCap.Round)
+                    }
+                    WordMarker.HIGHLIGHT -> Unit
+                }
+            }
+            .padding(start = 10.dp, end = 10.dp, top = 7.dp, bottom = 11.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
@@ -351,7 +404,7 @@ private fun WordCardChip(
             Text(
                 text = TtmlExporter.formatDisplayTime(beginMs),
                 style = TabularMonoStyle.copy(fontSize = MaterialTheme.typography.labelSmall.fontSize),
-                color = if (isPlaybackActive) {
+                color = if (fill && isPlaybackActive) {
                     MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
                 } else {
                     MaterialTheme.colorScheme.primary

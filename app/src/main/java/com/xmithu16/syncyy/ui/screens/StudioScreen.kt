@@ -11,7 +11,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -80,6 +79,8 @@ fun StudioScreen(
     onCycleLoop: () -> Unit,
     stampFilter: Singer?,
     onSetStampFilter: (Singer?) -> Unit,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
@@ -161,7 +162,11 @@ fun StudioScreen(
         // Interactive Waveform & Millisecond Readout
         WaveformScrubber(
             fileName = state.project.audioFileName,
-            waveform = state.waveform,
+            isPlaying = state.player.isPlaying,
+            canUndo = state.canUndo,
+            canRedo = state.canRedo,
+            onUndo = onUndo,
+            onRedo = onRedo,
             positionMs = state.player.positionMs,
             durationMs = state.player.durationMs,
             playbackSpeed = state.player.playbackSpeed,
@@ -303,7 +308,7 @@ fun StudioScreen(
                 onTapWord = onTapWord,
                 onLongPressWord = onLongPressWord,
                 onOpenLineMenu = onOpenLineMenu,
-                contentPadding = PaddingValues(bottom = 200.dp),
+                marker = state.preferences.wordMarker,
                 modifier = Modifier.weight(1f)
             )
         }

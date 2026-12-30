@@ -77,7 +77,8 @@ object TimingBalancer {
             val wordIndex: Int,
             val wordId: String,
             val rawBegin: Long,
-            val rawEnd: Long?
+            val rawEnd: Long?,
+            val customEnd: Boolean
         )
 
         val flatWords = mutableListOf<FlatWord>()
@@ -92,7 +93,8 @@ object TimingBalancer {
                                 wordIndex = wordIdx,
                                 wordId = word.id,
                                 rawBegin = b.coerceIn(0L, maxTime),
-                                rawEnd = word.endMs?.coerceIn(0L, maxTime)
+                                rawEnd = word.endMs?.coerceIn(0L, maxTime),
+                                customEnd = word.customEnd
                             )
                         )
                     }
@@ -159,7 +161,7 @@ object TimingBalancer {
                         end = clampedNextBegin
                     } else {
                         val gap = clampedNextBegin - end
-                        if (gap in 1..TINY_GAP_THRESHOLD_MS) {
+                        if (!fw.customEnd && gap in 1..TINY_GAP_THRESHOLD_MS) {
                             end = clampedNextBegin
                         }
                     }

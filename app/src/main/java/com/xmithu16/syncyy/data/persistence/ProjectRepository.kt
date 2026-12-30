@@ -40,6 +40,13 @@ enum class ThemeMode(val label: String) {
     LIGHT("Light")
 }
 
+enum class WordMarker(val label: String) {
+    UNDERLINE("Underline"),
+    HIGHLIGHT("Highlight"),
+    DOT("Dot"),
+    CROSS("Cross")
+}
+
 data class SyncyyPreferences(
     val volumeKeysEnabled: Boolean = true,
     val defaultTimingMode: TimingMode = TimingMode.BALANCED,
@@ -56,7 +63,10 @@ data class SyncyyPreferences(
     val onboardingSeen: Boolean = false,
     val holdToStamp: Boolean = false,
     val backupFolder: String = "",
-    val wordEndRush: Float = 0.5f,
+    val wordMarker: WordMarker = WordMarker.UNDERLINE,
+    val seekBackMs: Int = 2000,
+    val seekForwardMs: Int = 2000,
+    val lastSeenVersion: String = "",
     val instrumentalTags: Boolean = false,
     val loaded: Boolean = false,
     val stampOffsetMs: Int = 0,
@@ -94,7 +104,10 @@ class ProjectRepository(private val context: Context) {
         val ONBOARDING_SEEN = booleanPreferencesKey("onboarding_seen")
         val HOLD_TO_STAMP = booleanPreferencesKey("hold_to_stamp")
         val BACKUP_FOLDER = stringPreferencesKey("backup_folder")
-        val WORD_END_RUSH = floatPreferencesKey("word_end_rush")
+        val WORD_MARKER = stringPreferencesKey("word_marker")
+        val SEEK_BACK = intPreferencesKey("seek_back_ms")
+        val SEEK_FORWARD = intPreferencesKey("seek_forward_ms")
+        val LAST_SEEN_VERSION = stringPreferencesKey("last_seen_version")
         val INSTRUMENTAL_TAGS = booleanPreferencesKey("instrumental_tags")
         val STAMP_OFFSET = intPreferencesKey("stamp_offset_ms")
         val KARAOKE_SCALE = floatPreferencesKey("karaoke_text_scale")
@@ -122,7 +135,10 @@ class ProjectRepository(private val context: Context) {
             onboardingSeen = prefs[Keys.ONBOARDING_SEEN] ?: false,
             holdToStamp = prefs[Keys.HOLD_TO_STAMP] ?: false,
             backupFolder = prefs[Keys.BACKUP_FOLDER] ?: "",
-            wordEndRush = prefs[Keys.WORD_END_RUSH] ?: d.wordEndRush,
+            wordMarker = enumOr(prefs[Keys.WORD_MARKER], d.wordMarker),
+            seekBackMs = prefs[Keys.SEEK_BACK] ?: d.seekBackMs,
+            seekForwardMs = prefs[Keys.SEEK_FORWARD] ?: d.seekForwardMs,
+            lastSeenVersion = prefs[Keys.LAST_SEEN_VERSION] ?: "",
             instrumentalTags = prefs[Keys.INSTRUMENTAL_TAGS] ?: d.instrumentalTags,
             loaded = true,
             stampOffsetMs = prefs[Keys.STAMP_OFFSET] ?: d.stampOffsetMs,
@@ -151,7 +167,10 @@ class ProjectRepository(private val context: Context) {
             prefs[Keys.ONBOARDING_SEEN] = next.onboardingSeen
             prefs[Keys.HOLD_TO_STAMP] = next.holdToStamp
             prefs[Keys.BACKUP_FOLDER] = next.backupFolder
-            prefs[Keys.WORD_END_RUSH] = next.wordEndRush
+            prefs[Keys.WORD_MARKER] = next.wordMarker.name
+            prefs[Keys.SEEK_BACK] = next.seekBackMs
+            prefs[Keys.SEEK_FORWARD] = next.seekForwardMs
+            prefs[Keys.LAST_SEEN_VERSION] = next.lastSeenVersion
             prefs[Keys.INSTRUMENTAL_TAGS] = next.instrumentalTags
             prefs[Keys.STAMP_OFFSET] = next.stampOffsetMs
             prefs[Keys.KARAOKE_SCALE] = next.karaokeTextScale
