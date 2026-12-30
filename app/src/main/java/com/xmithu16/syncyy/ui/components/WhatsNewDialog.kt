@@ -14,14 +14,8 @@ import androidx.compose.ui.unit.dp
 
 // Keep these in everyday words
 private val NEWS = listOf(
-    "Fix just one word" to "Hold a word, then choose when it starts and when it ends.",
-    "No more strange gaps" to "Words are no longer cut into two pieces when you save your lyrics.",
-    "Slower songs" to "You can now play at 0.25x. Hold the speed button to also make the voice higher or lower.",
-    "Your choice of mark" to "Show the current word with a line under it, a colour, a dot or a cross. Change it in Settings.",
-    "Lyrics move up" to "Finished lines now slide up and out of the way.",
-    "Back and forward buttons" to "Missed a word? Jump back. Hold a button to choose how far.",
-    "Undo and redo moved" to "They now sit in the song box at the top.",
-    "New song bar" to "A wavy bar you can drag to any part of the song."
+    "Find lyrics online" to "Tap Add Lyrics, then search by song name. Pick a result and it is pasted for you. This needs internet.",
+    "Line by line" to "When you add lyrics, you can now choose one tap per line instead of one tap per word."
 )
 
 @Composable

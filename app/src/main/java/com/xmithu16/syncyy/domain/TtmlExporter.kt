@@ -28,13 +28,16 @@ object TtmlExporter {
         val divBegin = timedLines.minOfOrNull { it.second.beginMs } ?: 0L
         val divEnd = timedLines.maxOfOrNull { it.second.endMs } ?: project.audioDurationMs.coerceAtLeast(0L)
 
+        val sung = timedLines.map { it.first }.filterNot { it.isInstrumental }
+        val lineTimed = sung.isNotEmpty() && sung.all { it.wholeLine }
+
         val sb = StringBuilder()
         sb.appendLine("""<?xml version="1.0" encoding="UTF-8"?>""")
         sb.appendLine(
             """<tt xmlns="http://www.w3.org/ns/ttml" """ +
                 """xmlns:ttm="http://www.w3.org/ns/ttml#metadata" """ +
                 """xmlns:itunes="http://music.apple.com/lyric-ttml-internal" """ +
-                """itunes:timing="Word" """ +
+                """itunes:timing="${if (lineTimed) "Line" else "Word"}" """ +
                 """xml:lang="${escapeXml(project.metadata.language.ifBlank { "en" })}">"""
         )
         sb.appendLine("  <head>")
@@ -89,6 +92,13 @@ object TtmlExporter {
             val timedWords = line.words.mapNotNull { w ->
                 val wt = lineTiming.words[w.id] ?: return@mapNotNull null
                 w to wt
+            }
+
+            if (line.wholeLine && lineTimed) {
+                val text = escapeXml(line.words.joinToString(" ") { it.text })
+                sb.append(if (line.role == LineRole.BACKING) """<span ttm:role="x-bg">$text</span>""" else text)
+                sb.appendLine("</p>")
+                return@forEach
             }
 
             if (line.role == LineRole.BACKING) {

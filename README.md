@@ -8,8 +8,18 @@ Syncyy turns any audio track and plain or `.lrc` lyrics into valid, Apple Music�
 
 ## Download
 
-- **Latest APK:** [`syncyy.apk`](https://github.com/xmithudevs/Syncyy/raw/main/syncyy.apk)
-- Tap the link on your Android device (Android 8.0+ / API 26+) and allow **Install unknown apps** if prompted.
+**[⬇ Download the latest Syncyy APK](https://github.com/xmithudevs/Syncyy/releases/latest/download/syncyy.apk)** · [All releases](https://github.com/xmithudevs/Syncyy/releases)
+
+- Needs Android 8.0 or newer. Open the file on your phone and allow **Install unknown apps** if asked.
+- If Android says the package **conflicts**, you have an older build signed with a different key. Back up first (**Settings → Auto backup**), uninstall, then install.
+
+## New in 1.2.0
+
+- **Find lyrics online** from LRCLIB, Unison and LyricsPlus.
+- **Line by line** or **word by word** syncing.
+- Set the start and end of a single word.
+- 0.25x speed, pitch control, back and forward buttons, wavy song bar.
+- Themes, Material Glass, duets and LRC export.
 
 ---
 
@@ -17,7 +27,9 @@ Syncyy turns any audio track and plain or `.lrc` lyrics into valid, Apple Music�
 
 ### 1. Audio & Lyrics Ingestion
 - **Audio Formats:** Import `MP3`, `WAV`, `FLAC`, `OGG`, and `M4A` via Android's Storage Access Framework (SAF).
-- **Frame-Accurate Playback:** Powered by **Media3 ExoPlayer** with a ~60fps coroutine position ticker, play/pause, seekable waveform scrubber, millisecond tabular monospace readout (`MM:SS.mmm`), and speed control (`0.5x` – `1.5x`).
+- **Frame-Accurate Playback:** Powered by **Media3 ExoPlayer** with a ~60fps coroutine position ticker, play/pause, seekable wavy slider, millisecond tabular monospace readout (`MM:SS.mmm`), and speed control (`0.25x` – `2x`) with pitch.
+- **Find Lyrics Online:** Search by song name and artist, preview the words, and tap to paste. Lyrics come from [LRCLIB](https://lrclib.net), [Unison](https://unison.boidu.dev) and [LyricsPlus](https://github.com/ibratabian17/lyricsplus).
+- **Line or Word:** Choose one tap per line or one tap per word.
 - **Smart Lyrics Import:** Paste raw lyrics or open `.lrc` files. Syncyy automatically detects existing LRC/enhanced-LRC timestamps, strips them so you can stamp cleanly, extracts `[ti:]` / `[ar:]` metadata, preserves `[Instrumental]` / `♪` markers, and notifies you with a non-blocking snackbar.
 
 ### 2. Word-Level Card Grid & Inline Editing
@@ -33,7 +45,7 @@ Syncyy turns any audio track and plain or `.lrc` lyrics into valid, Apple Music�
 
 ### 3. Live Time-Marking & Anti-Jump Balancing
 - **Dynamic Frosted Dock:** A floating, Haze-blurred (`RenderEffect`) dock that adapts to **Studio**, **Preview**, and **Export** modes.
-- **Thumb-Friendly Stamping:** Tap the large **STAMP** pill (with haptic feedback) to stamp the current word and auto-advance, or use **Undo**, **Re-stamp**, and **Play/Pause**.
+- **Thumb-Friendly Stamping:** Tap the large **STAMP** pill (with haptic feedback) to stamp the current word and auto-advance, or use **Back**, **Forward**, **Re-stamp**, and **Play/Pause**.
 - **Hardware & Keyboard Shortcuts:**
   - **Volume Down:** Stamp current word
   - **Volume Up:** Play / Pause
@@ -63,7 +75,7 @@ Syncyy turns any audio track and plain or `.lrc` lyrics into valid, Apple Music�
 ## How It Works (Quick Start)
 
 1. **Load Audio:** Tap the audio pill in the waveform card and select an `MP3`, `FLAC`, `WAV`, `OGG`, or `M4A` file.
-2. **Add Lyrics:** Tap **Import Lyrics**, paste your lyrics or open an `.lrc` file, and tap **Tokenize Lines**.
+2. **Add Lyrics:** Tap **Import Lyrics**, paste your lyrics or open an `.lrc` file, and tap **Add lyrics**.
 3. **Sync Words:**
    - **Manual:** Press Play and tap **STAMP** (or **Volume Down**) as each word is sung.
    - **AI Sync (Beta):** Tap **AI Sync**, enter your Gemini API key, and let Gemini align the words automatically.
@@ -78,7 +90,7 @@ Syncyy is **local-first and offline by default**, with zero tracking or analytic
 
 | Permission / Access | Purpose |
 | :--- | :--- |
-| `android.permission.INTERNET` | Used **only** when you explicitly tap **AI Sync (Beta)** to call the Gemini API with your own API key. |
+| `android.permission.INTERNET` | Used **only** for **Find lyrics online** and **AI Sync (Beta)**, when you tap them. |
 | **Storage Access Framework (SAF)** | Grants access only to the specific audio, `.lrc`, `.json`, and `.ttml` files you pick—no broad storage permission required. |
 
 ---
@@ -105,9 +117,14 @@ The debug APK will be generated at `app/build/outputs/apk/debug/app-debug.apk`.
 
 ---
 
+## Credits
+
+- Glass effect adapted from [Rahkeen/MaterialGlass](https://github.com/Rahkeen/MaterialGlass) (MIT).
+- Lyrics from Unison (https://unison.boidu.dev), LRCLIB and LyricsPlus.
+
 ## License & Legal
 
 Copyright © 2026 **xMithu16** ([xmithudevs](https://github.com/xmithudevs)). All rights reserved.
 
-- **Privacy:** Syncyy runs 100% offline on your device (except optional Gemini AI Sync requests sent directly from your device using your own API key).
+- **Privacy:** Syncyy runs 100% offline on your device (except when you search for lyrics online or use optional Gemini AI Sync with your own API key).
 - **Content:** Imported audio and lyrics remain the property of their respective copyright holders.

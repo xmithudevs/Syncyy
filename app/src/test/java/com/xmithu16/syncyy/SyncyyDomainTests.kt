@@ -1,5 +1,6 @@
 package com.xmithu16.syncyy
 
+import com.xmithu16.syncyy.domain.OnlineLyrics
 import com.xmithu16.syncyy.data.model.LineRole
 import com.xmithu16.syncyy.data.model.LyricLine
 import com.xmithu16.syncyy.data.model.LyricProject
@@ -183,5 +184,29 @@ class SyncyyDomainTests {
         val next = LyricLine(words = listOf(LyricWord(text = "go", beginMs = 9000L)))
         val result = TimingBalancer.balance(listOf(pause, next), TimingMode.BALANCED, 20000L)
         assertEquals(9000L, result["i"]!!.endMs)
+    }
+
+    @Test
+    fun `whole lines export as line timing and reopen`() {
+        val lines = LyricsParser.asWholeLines(LyricsParser.parse("hello there\ngood bye").lines)
+        val stamped = lines.mapIndexed { i, line ->
+            line.copy(words = line.words.map { it.copy(beginMs = 1000L + i * 4000L) })
+        }
+        val ttml = TtmlExporter.export(LyricProject(lines = stamped))
+        assertTrue(ttml.contains("""itunes:timing="Line""""))
+        assertTrue(ttml.contains(">hello there</p>"))
+        val back = SyncedImporter.parse(ttml)
+        assertEquals("hello there", back.first().words.single().text)
+        assertEquals(5000L, back.first().words.single().endMs)
+    }
+
+    @Test
+    fun `online results become plain lyrics`() {
+        val json = kotlinx.serialization.json.Json.parseToJsonElement(
+            """[{"trackName":"A","artistName":"B","plainLyrics":null,"syncedLyrics":"[00:01.00] one\n[00:02.00] two"}]"""
+        )
+        val result = OnlineLyrics.parseLrclib(json).single()
+        assertEquals("one\ntwo", result.text)
+        assertEquals("Line synced", result.syncLabel)
     }
 }

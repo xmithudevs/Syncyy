@@ -396,8 +396,10 @@ class MainActivity : ComponentActivity() {
 
                 if (showLyricsSheet) {
                     LyricsImportSheet(
+                        songName = state.project.metadata.title.takeIf { it != "Untitled Track" }.orEmpty(),
+                        artistName = state.project.metadata.artist,
                         onDismiss = { showLyricsSheet = false },
-                        onImportText = { viewModel.importLyricsText(it) },
+                        onImportText = { text, lineByLine -> viewModel.importLyricsText(text, lineByLine) },
                         onPickLrcFile = {
                             lrcPicker.launch(arrayOf("text/*", "application/octet-stream", "*/*"))
                         },

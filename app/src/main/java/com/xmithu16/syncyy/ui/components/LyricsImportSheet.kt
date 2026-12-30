@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FileOpen
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -37,13 +39,17 @@ import androidx.compose.ui.unit.dp
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LyricsImportSheet(
+    songName: String,
+    artistName: String,
     onDismiss: () -> Unit,
-    onImportText: (String) -> Unit,
+    onImportText: (String, Boolean) -> Unit,
     onPickLrcFile: () -> Unit,
     onPickSyncedFile: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var rawText by remember { mutableStateOf("") }
+    var finding by remember { mutableStateOf(false) }
+    var askStyle by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
     val lineCount = rawText.lines().count { it.isNotBlank() }
     val wordCount = rawText.split(Regex("\\s+")).count { it.isNotBlank() }
@@ -73,6 +79,12 @@ fun LyricsImportSheet(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+
+            Button(
+                onClick = { finding = true },
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth().height(48.dp)
+            ) { Text("Find lyrics online") }
 
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -135,19 +147,39 @@ fun LyricsImportSheet(
                 }
 
                 Button(
-                    onClick = {
-                        onImportText(rawText)
-                        onDismiss()
-                    },
+                    onClick = { askStyle = true },
                     enabled = rawText.isNotBlank(),
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
                 ) {
-                    Text("Create word cards")
+                    Text("Add lyrics")
                 }
             }
         }
+    }
+
+    if (finding) {
+        FindLyricsDialog(
+            initialSong = songName,
+            initialArtist = artistName,
+            onPick = { rawText = it; finding = false },
+            onDismiss = { finding = false }
+        )
+    }
+
+    if (askStyle) {
+        AlertDialog(
+            onDismissRequest = { askStyle = false },
+            title = { Text("How do you want to sync?") },
+            text = { Text("Line by line: one tap for each line.\nWord by word: one tap for each word.") },
+            confirmButton = {
+                TextButton(onClick = { askStyle = false; onImportText(rawText, false); onDismiss() }) { Text("Word by word") }
+            },
+            dismissButton = {
+                TextButton(onClick = { askStyle = false; onImportText(rawText, true); onDismiss() }) { Text("Line by line") }
+            }
+        )
     }
 }

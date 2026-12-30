@@ -85,7 +85,10 @@ private val pages = listOf(
     IntroPage(
         "Is it offline?",
         "Yes. Syncing, preview, recording and export work without internet.",
-        listOf("The one exception: AI Sync is optional and sends your audio and lyrics to Google Gemini using your own key.")
+        listOf(
+            "Find lyrics online sends the song name to lyric websites.",
+            "AI Sync is optional and sends your audio and lyrics to Google Gemini using your own key."
+        )
     )
 )
 

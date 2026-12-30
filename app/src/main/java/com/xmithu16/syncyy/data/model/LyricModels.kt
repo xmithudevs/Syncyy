@@ -44,7 +44,9 @@ data class LyricLine(
     val role: LineRole = LineRole.MAIN,
     val instrumentalBeginMs: Long? = null,
     val instrumentalEndMs: Long? = null,
-    val singer: Singer = Singer.ONE
+    val singer: Singer = Singer.ONE,
+    /** Timed as one whole line instead of word by word. */
+    val wholeLine: Boolean = false
 ) {
     val isInstrumental: Boolean
         get() = role == LineRole.INSTRUMENTAL

@@ -1,5 +1,7 @@
 name: Build APK
 on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -22,6 +24,19 @@ jobs:
       - run: bash gradlew testDebugUnitTest assembleDebug
       # Updates only install when this fingerprint stays the same
       - run: $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | tail -1)/apksigner verify --print-certs app/build/outputs/apk/debug/app-debug.apk
+      # Publish a release per version, only from the branch that holds the signing key
+      - if: github.ref == 'refs/heads/material-glass' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          version=v$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          if gh release view "$version" >/dev/null 2>&1; then exit 0; fi
+          # Never publish a build that can't install over the previous one
+          $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | tail -1)/apksigner verify --print-certs $apk \
+            | grep -q 7c168cb7bdfc555899220f246dffd6e1684b58ddddd50339d39440ab0704ba0a
+          cp $apk syncyy.apk
+          gh release create "$version" syncyy.apk --target "$GITHUB_SHA" --title "Syncyy $version" --notes-file RELEASE_NOTES.md
       - uses: actions/upload-artifact@v4
         with:
           name: syncyy-debug

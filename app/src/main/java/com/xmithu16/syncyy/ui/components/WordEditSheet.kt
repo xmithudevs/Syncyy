@@ -146,7 +146,7 @@ fun WordEditSheet(
                             onSplitWord(pointer)
                             onDismiss()
                         },
-                        enabled = word.text.length >= 2,
+                        enabled = !line.wholeLine && word.text.length >= 2,
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Icon(Icons.Rounded.CallSplit, null, Modifier.size(16.dp))
@@ -159,7 +159,7 @@ fun WordEditSheet(
                             onMergeWithNext(pointer)
                             onDismiss()
                         },
-                        enabled = pointer.wordIndex < line.words.lastIndex,
+                        enabled = !line.wholeLine && pointer.wordIndex < line.words.lastIndex,
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Icon(Icons.Rounded.CallMerge, null, Modifier.size(16.dp))
@@ -232,7 +232,7 @@ fun WordEditSheet(
                             onAddWordAfter(pointer, newWordText)
                             newWordText = ""
                         },
-                        enabled = newWordText.isNotBlank(),
+                        enabled = !line.wholeLine && newWordText.isNotBlank(),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.height(52.dp)
                     ) {

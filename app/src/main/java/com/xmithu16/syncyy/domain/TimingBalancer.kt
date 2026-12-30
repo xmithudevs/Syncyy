@@ -78,7 +78,8 @@ object TimingBalancer {
             val wordId: String,
             val rawBegin: Long,
             val rawEnd: Long?,
-            val customEnd: Boolean
+            val customEnd: Boolean,
+            val wholeLine: Boolean
         )
 
         val flatWords = mutableListOf<FlatWord>()
@@ -94,7 +95,8 @@ object TimingBalancer {
                                 wordId = word.id,
                                 rawBegin = b.coerceIn(0L, maxTime),
                                 rawEnd = word.endMs?.coerceIn(0L, maxTime),
-                                customEnd = word.customEnd
+                                customEnd = word.customEnd,
+                                wholeLine = line.wholeLine
                             )
                         )
                     }
@@ -138,14 +140,15 @@ object TimingBalancer {
                 var end = when {
                     fw.rawEnd != null && fw.rawEnd > begin -> fw.rawEnd
                     nextRawBegin != null && nextRawBegin > begin -> {
-                        if (isSameLineAsNext) {
+                        if (isSameLineAsNext || fw.wholeLine) {
+                            // A whole line stays up until the next one starts
                             nextRawBegin
                         } else {
                             // End of line: cap sustain so it doesn't stretch across a long instrumental gap
                             min(nextRawBegin, begin + 900L)
                         }
                     }
-                    else -> min(maxTime, begin + DEFAULT_LAST_WORD_DURATION_MS)
+                    else -> min(maxTime, begin + if (fw.wholeLine) 5000L else DEFAULT_LAST_WORD_DURATION_MS)
                 }
 
                 // 3. Enforce minimum word duration (without overshooting maxTime)

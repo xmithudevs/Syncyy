@@ -29,6 +29,10 @@ object LrcExporter {
                         }
                     )
                 }
+                if (line.wholeLine) {
+                    appendLine(line.words.joinToString(" ") { it.text })
+                    return@forEach
+                }
                 appendLine(
                     line.words.mapNotNull { word ->
                         timing.words[word.id]?.let { "<${time(it.beginMs)}>${word.text}" }

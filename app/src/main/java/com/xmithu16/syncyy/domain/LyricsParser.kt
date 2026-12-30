@@ -124,6 +124,12 @@ object LyricsParser {
         )
     }
 
+    /** Joins each line into a single block so it is stamped with one tap. */
+    fun asWholeLines(lines: List<LyricLine>): List<LyricLine> = lines.map { line ->
+        if (line.isInstrumental) line
+        else line.copy(words = listOf(LyricWord(text = line.words.joinToString(" ") { it.text })), wholeLine = true)
+    }
+
     fun tokenizeLine(lineText: String): List<LyricWord> {
         return lineText
             .trim()

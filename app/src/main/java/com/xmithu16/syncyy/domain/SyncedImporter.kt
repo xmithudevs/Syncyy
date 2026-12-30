@@ -56,6 +56,24 @@ object SyncedImporter {
                 }
                 previous = span
             }
+            // Line timed files have the text straight inside the paragraph
+            val lineBegin = time(p.getAttribute("begin"))
+            val lineText = p.textContent.trim()
+            if (main.isEmpty() && backing.isEmpty() && lineBegin != null && lineText.isNotEmpty()) {
+                var timedChild = false
+                for (j in 0 until spans.length) {
+                    if ((spans.item(j) as Element).getAttribute("begin").isNotEmpty()) timedChild = true
+                }
+                if (!timedChild) {
+                    val wrapped = (0 until spans.length).any { (spans.item(it) as Element).getAttribute("ttm:role") == "x-bg" }
+                    result += LyricLine(
+                        words = listOf(LyricWord(text = lineText, beginMs = lineBegin, endMs = time(p.getAttribute("end")))),
+                        role = if (wrapped) LineRole.BACKING else LineRole.MAIN,
+                        singer = singer,
+                        wholeLine = true
+                    )
+                }
+            }
             if (main.isNotEmpty()) result += LyricLine(words = main, singer = singer)
             if (backing.isNotEmpty()) result += LyricLine(words = backing, role = LineRole.BACKING, singer = singer)
         }

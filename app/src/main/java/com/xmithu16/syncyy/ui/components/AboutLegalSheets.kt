@@ -41,6 +41,9 @@ internal enum class LegalDocType(val title: String, val body: String) {
             Local-First
             Syncing, preview, recording and export work offline. Syncyy has no backend servers, analytics or tracking.
 
+            Find lyrics online (optional)
+            When you tap Search, the song name and artist you typed are sent to LRCLIB, Unison and LyricsPlus. Their own terms apply.
+
             AI Sync (optional)
             If you use AI Sync, your audio file and lyrics are sent to Google's Gemini API using your own API key, under Google's terms.
 

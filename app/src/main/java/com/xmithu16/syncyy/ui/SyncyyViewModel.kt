@@ -285,8 +285,9 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
         _snackbarEvents.tryEmit("Loaded audio: $fileName")
     }
 
-    fun importLyricsText(rawText: String) {
-        val result = LyricsParser.parse(rawText)
+    fun importLyricsText(rawText: String, lineByLine: Boolean) {
+        val parsed = LyricsParser.parse(rawText)
+        val result = if (lineByLine) parsed.copy(lines = LyricsParser.asWholeLines(parsed.lines)) else parsed
         if (result.lines.isEmpty()) {
             _snackbarEvents.tryEmit("No lyric lines found")
             return
@@ -311,7 +312,7 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
     fun importLrcUri(uri: Uri) {
         viewModelScope.launch {
             repo.readTextFromUri(uri).onSuccess { content ->
-                importLyricsText(content)
+                importLyricsText(content, lineByLine = false)
             }.onFailure {
                 _snackbarEvents.tryEmit("Could not read lyrics file")
             }
