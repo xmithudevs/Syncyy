@@ -13,6 +13,16 @@ Syncyy turns any audio track and plain or `.lrc` lyrics into valid, Apple Musicâ
 - Needs Android 8.0 or newer. Open the file on your phone and allow **Install unknown apps** if asked.
 - If Android says the package **conflicts**, you have an older build signed with a different key. Back up first (**Settings â†’ Auto backup**), uninstall, then install.
 
+## Screenshots
+
+![Syncyy: sync, preview, export and themes](docs/showcase.jpg)
+
+![More inside: word styles, saved sessions, about and word cards](docs/features.jpg)
+
+_Song lyrics are blurred on purpose._
+
+---
+
 ## New in 1.2.0
 
 - **Find lyrics online** from LRCLIB, Unison and LyricsPlus.
