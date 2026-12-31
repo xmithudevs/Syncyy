@@ -35,7 +35,7 @@ jobs:
           if gh release view "$version" >/dev/null 2>&1; then exit 0; fi
           # Never publish a build that can't install over the previous one
           $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | tail -1)/apksigner verify --print-certs $apk \
-            | grep -q 7c168cb7bdfc555899220f246dffd6e1684b58ddddd50339d39440ab0704ba0a
+            | grep -q b607c86fb63f4ab1445d18cf6e08f2fc9dbaed5eedb01ec977f2cdac7c6a7374
           cp $apk syncyy.apk
           gh release create "$version" syncyy.apk --target "$GITHUB_SHA" --title "Syncyy $version" --notes-file RELEASE_NOTES.md
       - uses: actions/upload-artifact@v4
