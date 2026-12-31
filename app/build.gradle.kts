@@ -19,6 +19,14 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // Sign with the one saved key, so new builds install over old ones
+    signingConfigs {
+        getByName("debug") {
+            val shared = file("${System.getProperty("user.home")}/.android/debug.keystore")
+            if (shared.exists()) storeFile = shared
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
