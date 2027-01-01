@@ -41,6 +41,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.xmithu16.syncyy.data.model.WordPointer
@@ -51,6 +52,7 @@ import com.xmithu16.syncyy.ui.components.LocalGlassSettings
 import com.xmithu16.syncyy.ui.screens.SettingsScreen
 import com.xmithu16.syncyy.ui.components.DynamicDock
 import com.xmithu16.syncyy.ui.components.LocalPitchControl
+import com.xmithu16.syncyy.ui.components.LinkFetchOverlay
 import com.xmithu16.syncyy.ui.components.PitchControl
 import com.xmithu16.syncyy.ui.components.WhatsNewDialog
 import com.xmithu16.syncyy.ui.components.LyricsImportSheet
@@ -115,6 +117,9 @@ class MainActivity : ComponentActivity() {
                 val scope = rememberCoroutineScope()
 
                 var showLyricsSheet by remember { mutableStateOf(false) }
+                var linkOrigin by remember { mutableStateOf<Rect?>(null) }
+                var audioBox by remember { mutableStateOf(Rect.Zero) }
+                val fetchState by viewModel.fetch.collectAsState()
                 var editingPointer by remember { mutableStateOf<WordPointer?>(null) }
                 var showAboutSheet by remember { mutableStateOf(false) }
                 var showWhatsNew by remember { mutableStateOf(false) }
@@ -317,7 +322,9 @@ class MainActivity : ComponentActivity() {
                                             stampFilter = stampFilter,
                                             onSetStampFilter = { viewModel.setStampFilter(it) },
                                             onUndo = { viewModel.undo() },
-                                            onRedo = { viewModel.redo() }
+                                            onRedo = { viewModel.redo() },
+                                            onOpenLinkFetch = { linkOrigin = it },
+                                            onAudioBoxPlaced = { audioBox = it }
                                         )
 
                                     SyncyyDestination.PREVIEW -> KaraokePreviewScreen(
@@ -404,6 +411,26 @@ class MainActivity : ComponentActivity() {
                             lrcPicker.launch(arrayOf("text/*", "application/octet-stream", "*/*"))
                         },
                         onPickSyncedFile = { syncedPicker.launch(arrayOf("*/*")) }
+                    )
+                }
+
+                linkOrigin?.let { origin ->
+                    LinkFetchOverlay(
+                        state = fetchState,
+                        origin = origin,
+                        target = audioBox,
+                        hasServer = prefs.cobaltServer.isNotBlank(),
+                        youtubeKey = prefs.youtubeKey,
+                        onFetch = { link, hit -> viewModel.fetchLink(link, hit) },
+                        onRetry = { viewModel.retryFetch() },
+                        onOpenSettings = {
+                            linkOrigin = null
+                            showAboutSheet = true
+                        },
+                        onDone = { success ->
+                            linkOrigin = null
+                            viewModel.closeFetch(success)
+                        }
                     )
                 }
 

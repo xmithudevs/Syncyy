@@ -1,5 +1,7 @@
 package com.xmithu16.syncyy
 
+import com.xmithu16.syncyy.domain.LinkFetch
+import com.xmithu16.syncyy.domain.LinkPlatform
 import com.xmithu16.syncyy.domain.OnlineLyrics
 import com.xmithu16.syncyy.data.model.LineRole
 import com.xmithu16.syncyy.data.model.LyricLine
@@ -209,4 +211,26 @@ class SyncyyDomainTests {
         assertEquals("one\ntwo", result.text)
         assertEquals("Line synced", result.syncLabel)
     }
+
+    @Test
+    fun `links are matched to their platform`() {
+        assertEquals(LinkPlatform.YOUTUBE, LinkFetch.platformOf("https://youtu.be/abc"))
+        assertEquals(LinkPlatform.YT_MUSIC, LinkFetch.platformOf("music.youtube.com/watch?v=abc"))
+        assertEquals(LinkPlatform.SOUNDCLOUD, LinkFetch.platformOf("https://soundcloud.com/a/b"))
+        assertEquals(null, LinkFetch.platformOf("https://notyoutube.com/x"))
+        assertEquals(null, LinkFetch.platformOf("never gonna"))
+    }
+
+    @Test
+    fun `cobalt replies become a file or a plain message`() {
+        val file = LinkFetch.parseCobalt("""{"status":"tunnel","url":"https://x/y","filename":"a.mp3"}""")
+        assertEquals("https://x/y", file.url)
+        val failed = runCatching {
+            LinkFetch.parseCobalt("""{"status":"error","error":{"code":"error.api.auth.key.missing"}}""")
+        }.exceptionOrNull()
+        assertTrue(failed!!.message!!.contains("server key"))
+        assertEquals("3:05", LinkFetch.clock("PT3M5S"))
+        assertEquals("My Song.mp3", LinkFetch.fileName("My / Song", "x.mp3"))
+    }
 }
+

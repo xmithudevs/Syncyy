@@ -44,6 +44,9 @@ internal enum class LegalDocType(val title: String, val body: String) {
             Find lyrics online (optional)
             When you tap Search, the song name and artist you typed are sent to LRCLIB, Unison and LyricsPlus. Their own terms apply.
 
+            Link Fetch (optional)
+            If you use Link Fetch, your link is sent to the cobalt server you set up and to YouTube or SoundCloud for the title. Name search sends your words to YouTube with your own API key.
+
             AI Sync (optional)
             If you use AI Sync, your audio file and lyrics are sent to Google's Gemini API using your own API key, under Google's terms.
 

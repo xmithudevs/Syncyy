@@ -37,7 +37,8 @@ jobs:
           $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | tail -1)/apksigner verify --print-certs $apk \
             | grep -q b607c86fb63f4ab1445d18cf6e08f2fc9dbaed5eedb01ec977f2cdac7c6a7374
           cp $apk syncyy.apk
-          gh release create "$version" syncyy.apk --target "$GITHUB_SHA" --title "Syncyy $version" --notes-file RELEASE_NOTES.md
+          gh release create "$version" syncyy.apk --target "$GITHUB_SHA" --title "Syncyy $version" --notes-file RELEASE_NOTES.md \
+            $([[ "$version" == *-beta* ]] && echo --prerelease)
       - uses: actions/upload-artifact@v4
         with:
           name: syncyy-debug

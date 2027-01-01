@@ -23,6 +23,10 @@ _Song lyrics are blurred on purpose._
 
 ---
 
+## In beta: 1.3.0
+
+- **Link Fetch:** paste a YouTube, YT Music or SoundCloud link, or search by name. Needs [your own cobalt server](docs/LINK_FETCH.md).
+
 ## New in 1.2.0
 
 - **Find lyrics online** from LRCLIB, Unison and LyricsPlus.

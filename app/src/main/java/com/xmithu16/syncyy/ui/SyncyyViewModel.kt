@@ -1,5 +1,12 @@
 package com.xmithu16.syncyy.ui
 
+import com.xmithu16.syncyy.domain.LinkFetch
+import com.xmithu16.syncyy.domain.FetchError
+import com.xmithu16.syncyy.domain.TrackHit
+import com.xmithu16.syncyy.ui.components.FetchState
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.isActive
+import java.io.IOException
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
@@ -103,6 +110,11 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
     val snackbarEvents: SharedFlow<String> = _snackbarEvents.asSharedFlow()
 
     private var autoSaveJob: Job? = null
+
+    private val _fetch = MutableStateFlow<FetchState>(FetchState.Idle)
+    val fetch: StateFlow<FetchState> = _fetch.asStateFlow()
+    private var fetchJob: Job? = null
+    private var lastFetch: Pair<String, TrackHit?>? = null
 
     val uiState: StateFlow<SyncyyUiState> = combine(
         _project,
@@ -254,7 +266,7 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
         _destination.value = dest
     }
 
-    fun loadAudioUri(uri: Uri) {
+    fun loadAudioUri(uri: Uri, announce: Boolean = true) {
         val ctx = getApplication<Application>()
         runCatching {
             ctx.contentResolver.takePersistableUriPermission(
@@ -282,7 +294,50 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             _waveform.value = WaveformExtractor.extract(ctx, uri)
         }
-        _snackbarEvents.tryEmit("Loaded audio: $fileName")
+        if (announce) _snackbarEvents.tryEmit("Loaded audio: $fileName")
+    }
+
+    fun fetchLink(link: String, hit: TrackHit?) {
+        lastFetch = link to hit
+        fetchJob?.cancel()
+        _fetch.value = FetchState.Working(null)
+        fetchJob = viewModelScope.launch {
+            try {
+                val prefs = uiState.value.preferences
+                val about = hit ?: LinkFetch.describe(link)
+                val source = LinkFetch.resolve(prefs.cobaltServer, prefs.cobaltKey, link)
+                val folder = File(getApplication<Application>().filesDir, "fetched/${System.currentTimeMillis()}")
+                folder.mkdirs()
+                val file = File(folder, LinkFetch.fileName(about?.title.orEmpty(), source.filename))
+                LinkFetch.download(source.url, file) { progress ->
+                    if (isActive) _fetch.value = FetchState.Working(progress)
+                }
+                val artist = about?.artist.orEmpty()
+                if (artist.isNotBlank() && _project.value.metadata.artist.isBlank()) {
+                    updateProject { it.copy(metadata = it.metadata.copy(artist = artist)) }
+                }
+                loadAudioUri(Uri.fromFile(file), announce = false)
+                _fetch.value = FetchState.Success
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: FetchError) {
+                _fetch.value = FetchState.Failed(e.message.orEmpty())
+            } catch (e: IOException) {
+                _fetch.value = FetchState.Failed("Couldn't reach the internet or your server. Check both and try again.")
+            } catch (e: Exception) {
+                _fetch.value = FetchState.Failed("Something went wrong with that link. Check it and try again.")
+            }
+        }
+    }
+
+    fun retryFetch() {
+        lastFetch?.let { (link, hit) -> fetchLink(link, hit) }
+    }
+
+    fun closeFetch(success: Boolean) {
+        fetchJob?.cancel()
+        _fetch.value = FetchState.Idle
+        if (success) _snackbarEvents.tryEmit("Download successful")
     }
 
     fun importLyricsText(rawText: String, lineByLine: Boolean) {

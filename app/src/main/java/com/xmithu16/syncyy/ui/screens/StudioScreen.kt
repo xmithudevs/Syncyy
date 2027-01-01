@@ -1,5 +1,13 @@
 package com.xmithu16.syncyy.ui.screens
 
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.FilterChip
@@ -81,9 +89,12 @@ fun StudioScreen(
     onSetStampFilter: (Singer?) -> Unit,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
+    onOpenLinkFetch: (Rect) -> Unit,
+    onAudioBoxPlaced: (Rect) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
+    var linkButton by remember { mutableStateOf(Rect.Zero) }
     HomeGlassHost(modifier = modifier.fillMaxSize()) {
     // Soft colour blobs give the glass something to refract
     Canvas(Modifier.fillMaxSize()) {
@@ -174,8 +185,21 @@ fun StudioScreen(
             onSeek = onSeek,
             onCycleSpeed = onCycleSpeed,
             onSetSpeed = onSetSpeed,
-            onPickAudio = onPickAudio
+            onPickAudio = onPickAudio,
+            modifier = Modifier.onGloballyPositioned { onAudioBoxPlaced(it.boundsInRoot()) }
         )
+
+        GlassSurface(
+            onClick = { onOpenLinkFetch(linkButton) },
+            height = 44.dp,
+            modifier = Modifier.fillMaxWidth().height(44.dp)
+                .onGloballyPositioned { linkButton = it.boundsInRoot() }
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Rounded.Link, null, Modifier.size(18.dp), tint = colors.primary)
+                Text("Link Fetch", style = MaterialTheme.typography.labelLarge, color = colors.onSurface)
+            }
+        }
 
         if (state.player.isLoaded || state.project.isDuet) {
             Row(

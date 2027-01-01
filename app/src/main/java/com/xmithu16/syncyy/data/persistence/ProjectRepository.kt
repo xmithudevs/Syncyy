@@ -71,7 +71,10 @@ data class SyncyyPreferences(
     val loaded: Boolean = false,
     val stampOffsetMs: Int = 0,
     val karaokeTextScale: Float = 1f,
-    val showWordTimes: Boolean = true
+    val showWordTimes: Boolean = true,
+    val cobaltServer: String = "",
+    val cobaltKey: String = "",
+    val youtubeKey: String = ""
 )
 
 class ProjectRepository(private val context: Context) {
@@ -112,6 +115,9 @@ class ProjectRepository(private val context: Context) {
         val STAMP_OFFSET = intPreferencesKey("stamp_offset_ms")
         val KARAOKE_SCALE = floatPreferencesKey("karaoke_text_scale")
         val SHOW_WORD_TIMES = booleanPreferencesKey("show_word_times")
+        val COBALT_SERVER = stringPreferencesKey("cobalt_server")
+        val COBALT_KEY = stringPreferencesKey("cobalt_key")
+        val YOUTUBE_KEY = stringPreferencesKey("youtube_key")
     }
 
     private inline fun <reified T : Enum<T>> enumOr(name: String?, fallback: T): T =
@@ -143,7 +149,10 @@ class ProjectRepository(private val context: Context) {
             loaded = true,
             stampOffsetMs = prefs[Keys.STAMP_OFFSET] ?: d.stampOffsetMs,
             karaokeTextScale = prefs[Keys.KARAOKE_SCALE] ?: d.karaokeTextScale,
-            showWordTimes = prefs[Keys.SHOW_WORD_TIMES] ?: d.showWordTimes
+            showWordTimes = prefs[Keys.SHOW_WORD_TIMES] ?: d.showWordTimes,
+            cobaltServer = prefs[Keys.COBALT_SERVER] ?: "",
+            cobaltKey = prefs[Keys.COBALT_KEY] ?: "",
+            youtubeKey = prefs[Keys.YOUTUBE_KEY] ?: ""
         )
     }
 
@@ -175,6 +184,9 @@ class ProjectRepository(private val context: Context) {
             prefs[Keys.STAMP_OFFSET] = next.stampOffsetMs
             prefs[Keys.KARAOKE_SCALE] = next.karaokeTextScale
             prefs[Keys.SHOW_WORD_TIMES] = next.showWordTimes
+            prefs[Keys.COBALT_SERVER] = next.cobaltServer.trim()
+            prefs[Keys.COBALT_KEY] = next.cobaltKey.trim()
+            prefs[Keys.YOUTUBE_KEY] = next.youtubeKey.trim()
         }
     }
 
