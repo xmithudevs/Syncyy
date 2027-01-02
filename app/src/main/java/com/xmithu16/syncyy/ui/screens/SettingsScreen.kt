@@ -1,5 +1,6 @@
 package com.xmithu16.syncyy.ui.screens
 
+import com.xmithu16.syncyy.domain.LINK_FETCH_ENABLED
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -232,42 +233,44 @@ fun SettingsScreen(
                     }
                 }
 
-                SectionCard("Link Fetch") {
-                    var server by remember(prefs.cobaltServer) { mutableStateOf(prefs.cobaltServer) }
-                    var serverKey by remember(prefs.cobaltKey) { mutableStateOf(prefs.cobaltKey) }
-                    var youtubeKey by remember(prefs.youtubeKey) { mutableStateOf(prefs.youtubeKey) }
-                    Text(
-                        "Downloads go through a cobalt server that you run, or one whose owner said you can use it. " +
-                            "Setup steps are in docs/LINK_FETCH.md on the Syncyy GitHub page.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.onSurfaceVariant
-                    )
-                    OutlinedTextField(
-                        value = server,
-                        onValueChange = { server = it },
-                        label = { Text("cobalt server address (https)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = serverKey,
-                        onValueChange = { serverKey = it },
-                        label = { Text("Server key (if it needs one)") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = youtubeKey,
-                        onValueChange = { youtubeKey = it },
-                        label = { Text("YouTube API key (for name search)") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Button(onClick = {
-                        onUpdate { it.copy(cobaltServer = server, cobaltKey = serverKey, youtubeKey = youtubeKey) }
-                    }) { Text("Save") }
+                if (LINK_FETCH_ENABLED) {
+                    SectionCard("Link Fetch") {
+                        var server by remember(prefs.cobaltServer) { mutableStateOf(prefs.cobaltServer) }
+                        var serverKey by remember(prefs.cobaltKey) { mutableStateOf(prefs.cobaltKey) }
+                        var youtubeKey by remember(prefs.youtubeKey) { mutableStateOf(prefs.youtubeKey) }
+                        Text(
+                            "Downloads go through a cobalt server that you run, or one whose owner said you can use it. " +
+                                "Setup steps are in docs/LINK_FETCH.md on the Syncyy GitHub page.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onSurfaceVariant
+                        )
+                        OutlinedTextField(
+                            value = server,
+                            onValueChange = { server = it },
+                            label = { Text("cobalt server address (https)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = serverKey,
+                            onValueChange = { serverKey = it },
+                            label = { Text("Server key (if it needs one)") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = youtubeKey,
+                            onValueChange = { youtubeKey = it },
+                            label = { Text("YouTube API key (for name search)") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Button(onClick = {
+                            onUpdate { it.copy(cobaltServer = server, cobaltKey = serverKey, youtubeKey = youtubeKey) }
+                        }) { Text("Save") }
+                    }
                 }
 
                 SectionCard("AI Sync (beta)") {

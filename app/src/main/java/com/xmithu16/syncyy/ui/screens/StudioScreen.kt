@@ -1,5 +1,6 @@
 package com.xmithu16.syncyy.ui.screens
 
+import com.xmithu16.syncyy.domain.LINK_FETCH_ENABLED
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -189,15 +190,17 @@ fun StudioScreen(
             modifier = Modifier.onGloballyPositioned { onAudioBoxPlaced(it.boundsInRoot()) }
         )
 
-        GlassSurface(
-            onClick = { onOpenLinkFetch(linkButton) },
-            height = 44.dp,
-            modifier = Modifier.fillMaxWidth().height(44.dp)
-                .onGloballyPositioned { linkButton = it.boundsInRoot() }
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Rounded.Link, null, Modifier.size(18.dp), tint = colors.primary)
-                Text("Link Fetch", style = MaterialTheme.typography.labelLarge, color = colors.onSurface)
+        if (LINK_FETCH_ENABLED) {
+            GlassSurface(
+                onClick = { onOpenLinkFetch(linkButton) },
+                height = 44.dp,
+                modifier = Modifier.fillMaxWidth().height(44.dp)
+                    .onGloballyPositioned { linkButton = it.boundsInRoot() }
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Rounded.Link, null, Modifier.size(18.dp), tint = colors.primary)
+                    Text("Link Fetch", style = MaterialTheme.typography.labelLarge, color = colors.onSurface)
+                }
             }
         }
 

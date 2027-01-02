@@ -38,6 +38,9 @@ class FetchError(message: String) : Exception(message)
 
 data class CobaltFile(val url: String, val filename: String)
 
+/** Hidden for now; flip to bring the button and its settings back. */
+const val LINK_FETCH_ENABLED = false
+
 /** Downloads a song's audio through the user's own cobalt server. */
 object LinkFetch {
 

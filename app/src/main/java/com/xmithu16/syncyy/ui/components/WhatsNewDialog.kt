@@ -14,8 +14,8 @@ import androidx.compose.ui.unit.dp
 
 // Keep these in everyday words
 private val NEWS = listOf(
-    "Link Fetch (beta)" to "Paste a YouTube, YT Music or SoundCloud link and the song is added for you. You can also search by name.",
-    "One-time setup" to "Link Fetch needs a cobalt server, and name search needs a YouTube key. Add them in Settings."
+    "Find lyrics online" to "Tap Add Lyrics, then search by song name. Pick a result and it is pasted for you. This needs internet.",
+    "Line by line" to "When you add lyrics, you can now choose one tap per line instead of one tap per word."
 )
 
 @Composable
