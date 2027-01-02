@@ -43,13 +43,14 @@ object GeminiAiSyncService {
     )
 
     /**
-     * Sends the audio file + tokenized lyric lines to Gemini 2.5 Flash to generate
+     * Sends the audio file + tokenized lyric lines to the chosen Gemini model to generate
      * word-level millisecond timestamps.
      */
     suspend fun synchronize(
         context: Context,
         apiKey: String,
         audioUri: Uri,
+        model: GeminiModel,
         lines: List<LyricLine>
     ): Result<List<LyricLine>> = withContext(Dispatchers.IO) {
         runCatching {
@@ -110,11 +111,10 @@ object GeminiAiSyncService {
                 })
                 put("generationConfig", buildJsonObject {
                     put("responseMimeType", "application/json")
-                    put("temperature", 0.1)
                 })
             }.toString()
 
-            val url = URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$cleanKey")
+            val url = URL("https://generativelanguage.googleapis.com/v1beta/models/${model.id}:generateContent?key=$cleanKey")
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = 25_000
@@ -137,7 +137,14 @@ object GeminiAiSyncService {
                     json.parseToJsonElement(responseText).jsonObject["error"]
                         ?.jsonObject?.get("message")?.jsonPrimitive?.content
                 }.getOrNull() ?: "Gemini API error ($code)"
-                error(errMsg)
+                error(
+                    when (code) {
+                        429 -> "${model.name} hit its free limit. Hold AI Sync to pick another model."
+                        404 -> "${model.name} isn't available for your key. Hold AI Sync to pick another model."
+                        503 -> "${model.name} is busy right now. Try again, or hold AI Sync to switch."
+                        else -> errMsg
+                    }
+                )
             }
 
             val root = json.parseToJsonElement(responseText).jsonObject
@@ -145,8 +152,11 @@ object GeminiAiSyncService {
                 ?.firstOrNull()?.jsonObject
                 ?.get("content")?.jsonObject
                 ?.get("parts")?.jsonArray
-                ?.firstOrNull()?.jsonObject
-                ?.get("text")?.jsonPrimitive?.content
+                ?.map { it.jsonObject }
+                ?.filter { it["thought"]?.jsonPrimitive?.content != "true" }
+                ?.mapNotNull { it["text"]?.jsonPrimitive?.content }
+                ?.joinToString("")
+                ?.takeIf { it.isNotBlank() }
                 ?: error("Empty response from Gemini")
 
             val cleanedJson = candidateText

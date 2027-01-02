@@ -293,6 +293,7 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
                     Button(onClick = { onSaveGeminiApiKey(apiKey) }) { Text("Save key") }
+                    Text("Hold the AI Sync button to change the Gemini model.", style = MaterialTheme.typography.bodySmall)
                 }
 
                 SectionCard("About") {

@@ -315,6 +315,7 @@ class MainActivity : ComponentActivity() {
                                             },
                                             onPickAudio = launchAudioPicker,
                                             onOpenLyricsSheet = { showLyricsSheet = true },
+                                            onSelectModel = viewModel::setGeminiModel,
                                             onAiSync = {
                                                 if (state.preferences.geminiApiKey.isBlank()) {
                                                     showGeminiKeyPrompt = true

@@ -67,7 +67,7 @@ _Song lyrics are blurred on purpose._
 
 ### 4. AI Synchronize (`BETA`)
 - Tap **AI Sync (BETA)** below the waveform and enter your **Gemini API key** (saved locally in DataStore).
-- Syncyy sends the audio and tokenized lyric lines to `gemini-2.5-flash` to automatically generate word-level millisecond timestamps.
+- Syncyy sends the audio and tokenized lyric lines to your chosen Gemini model (hold the AI Sync button to switch) to automatically generate word-level millisecond timestamps.
 - Supports full **Undo** if you want to revert or fine-tune manually.
 
 ### 5. Sessions, Drafts & Lifecycle

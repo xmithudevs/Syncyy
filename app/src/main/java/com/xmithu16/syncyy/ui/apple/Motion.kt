@@ -4,6 +4,8 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.InteractionSource
@@ -85,11 +87,13 @@ private class BounceNode(private val source: InteractionSource) : Modifier.Node(
 }
 
 /** Bouncy click that scales the whole control, background and all. Put it before the background. */
+@OptIn(ExperimentalFoundationApi::class)
 fun Modifier.appleClick(
     enabled: Boolean = true,
     depth: Float = 0.93f,
     role: Role = Role.Button,
     interaction: MutableInteractionSource? = null,
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit
 ): Modifier = composed {
     val source = interaction ?: remember { MutableInteractionSource() }
@@ -98,5 +102,12 @@ fun Modifier.appleClick(
     graphicsLayer {
         scaleX = amount.value
         scaleY = amount.value
-    }.clickable(source, indication = null, enabled = enabled, role = role, onClick = onClick)
+    }.combinedClickable(
+        interactionSource = source,
+        indication = null,
+        enabled = enabled,
+        role = role,
+        onLongClick = onLongClick,
+        onClick = onClick
+    )
 }

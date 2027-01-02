@@ -77,7 +77,8 @@ data class SyncyyPreferences(
     val youtubeKey: String = "",
     val blurInactiveLines: Boolean = false,
     val albumArtBackground: Boolean = true,
-    val exportFolder: String = ""
+    val exportFolder: String = "",
+    val geminiModel: String = ""
 )
 
 class ProjectRepository(private val context: Context) {
@@ -124,6 +125,7 @@ class ProjectRepository(private val context: Context) {
         val BLUR_LINES = booleanPreferencesKey("blur_inactive_lines")
         val ALBUM_ART = booleanPreferencesKey("album_art_background")
         val EXPORT_FOLDER = stringPreferencesKey("export_folder")
+        val GEMINI_MODEL = stringPreferencesKey("gemini_model")
     }
 
     private inline fun <reified T : Enum<T>> enumOr(name: String?, fallback: T): T =
@@ -161,7 +163,8 @@ class ProjectRepository(private val context: Context) {
             youtubeKey = prefs[Keys.YOUTUBE_KEY] ?: "",
             blurInactiveLines = prefs[Keys.BLUR_LINES] ?: false,
             albumArtBackground = prefs[Keys.ALBUM_ART] ?: true,
-            exportFolder = prefs[Keys.EXPORT_FOLDER] ?: ""
+            exportFolder = prefs[Keys.EXPORT_FOLDER] ?: "",
+            geminiModel = prefs[Keys.GEMINI_MODEL] ?: ""
         )
     }
 
@@ -199,6 +202,7 @@ class ProjectRepository(private val context: Context) {
             prefs[Keys.BLUR_LINES] = next.blurInactiveLines
             prefs[Keys.ALBUM_ART] = next.albumArtBackground
             prefs[Keys.EXPORT_FOLDER] = next.exportFolder
+            prefs[Keys.GEMINI_MODEL] = next.geminiModel
         }
     }
 

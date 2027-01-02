@@ -34,6 +34,7 @@ import com.xmithu16.syncyy.data.persistence.ProjectRepository
 import com.xmithu16.syncyy.data.persistence.SyncyyPreferences
 import com.xmithu16.syncyy.domain.AlbumColor
 import com.xmithu16.syncyy.domain.GeminiAiSyncService
+import com.xmithu16.syncyy.domain.GeminiModels
 import com.xmithu16.syncyy.domain.SyncedImporter
 import com.xmithu16.syncyy.domain.LrcExporter
 import com.xmithu16.syncyy.domain.LyricsParser
@@ -1116,6 +1117,10 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun setGeminiModel(id: String) {
+        viewModelScope.launch { repo.updatePreferences { it.copy(geminiModel = id) } }
+    }
+
     fun aiSynchronize(apiKeyOverride: String? = null) {
         val current = _project.value
         val audioUriStr = current.audioUri
@@ -1139,6 +1144,7 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
                 context = getApplication(),
                 apiKey = key,
                 audioUri = Uri.parse(audioUriStr),
+                model = GeminiModels.find(uiState.value.preferences.geminiModel),
                 lines = current.lines
             )
             _isAiSyncing.value = false

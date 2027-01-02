@@ -52,6 +52,7 @@ fun GlassSurface(
     modifier: Modifier = Modifier,
     cornerRadius: Dp = height / 2,
     tint: Color? = null,
+    onLongClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
     val settings = LocalGlassSettings.current
@@ -77,7 +78,7 @@ fun GlassSurface(
     }
     Box(
         modifier = modifier
-            .appleClick(onClick = onClick)
+            .appleClick(onLongClick = onLongClick, onClick = onClick)
             .then(surface)
             .clip(shape),
         contentAlignment = Alignment.Center,

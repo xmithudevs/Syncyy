@@ -14,9 +14,8 @@ import androidx.compose.ui.unit.dp
 
 // Keep these in everyday words
 private val NEWS = listOf(
-    "Brighter colors" to "Colors from your album cover are now light and easy to read.",
-    "Export folder" to "Pick a folder in Settings and saving no longer opens the file picker.",
-    "Save lyrics button" to "On the Studio screen, save your lyrics to the menu with one tap."
+    "AI Sync works again" to "It now uses newer Gemini models.",
+    "Pick your model" to "Hold the AI Sync button and choose. Hit a limit? Just switch."
 )
 
 @Composable

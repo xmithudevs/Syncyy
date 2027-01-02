@@ -1,5 +1,10 @@
 package com.xmithu16.syncyy.ui.screens
 
+import com.xmithu16.syncyy.domain.GeminiModels
+import com.xmithu16.syncyy.ui.components.ModelMenu
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.animation.core.MutableTransitionState
 import com.xmithu16.syncyy.domain.LINK_FETCH_ENABLED
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.runtime.getValue
@@ -75,6 +80,7 @@ fun StudioScreen(
     onPickAudio: () -> Unit,
     onOpenLyricsSheet: () -> Unit,
     onAiSync: () -> Unit,
+    onSelectModel: (String) -> Unit,
     onSeek: (Long) -> Unit,
     onCycleSpeed: () -> Unit,
     onSetSpeed: (Float) -> Unit,
@@ -257,23 +263,37 @@ fun StudioScreen(
                     )
                 }
             }
-            GlassSurface(
-                onClick = { if (!state.isAiSyncing) onAiSync() },
-                height = 52.dp,
-                tint = colors.primary.copy(alpha = 0.24f),
-                modifier = Modifier.weight(1f).height(52.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (state.isAiSyncing) {
-                        CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
-                    } else {
-                        GeminiStarIcon(modifier = Modifier.size(18.dp))
+            val models = remember { MutableTransitionState(false) }
+            val haptics = LocalHapticFeedback.current
+            Box(Modifier.weight(1f)) {
+                GlassSurface(
+                    onClick = { if (!state.isAiSyncing) onAiSync() },
+                    onLongClick = {
+                        if (!state.isAiSyncing) {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            models.targetState = true
+                        }
+                    },
+                    height = 52.dp,
+                    tint = colors.primary.copy(alpha = 0.24f),
+                    modifier = Modifier.fillMaxWidth().height(52.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (state.isAiSyncing) {
+                            CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                        } else {
+                            GeminiStarIcon(modifier = Modifier.size(18.dp))
+                        }
+                        Text(
+                            if (state.isAiSyncing) "Syncing..." else "AI Sync (Beta)",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.onSurface
+                        )
                     }
-                    Text(
-                        if (state.isAiSyncing) "Syncing..." else "AI Sync (Beta)",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = colors.onSurface
-                    )
+                }
+                ModelMenu(models, GeminiModels.find(state.preferences.geminiModel).id) {
+                    onSelectModel(it.id)
+                    models.targetState = false
                 }
             }
         }
