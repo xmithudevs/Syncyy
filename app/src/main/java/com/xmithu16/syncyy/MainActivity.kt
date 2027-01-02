@@ -1,5 +1,10 @@
 package com.xmithu16.syncyy
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -466,20 +471,26 @@ class MainActivity : ComponentActivity() {
 
                 if (showAboutSheet) {
                     BackHandler { showAboutSheet = false }
-                    SettingsScreen(
-                        prefs = prefs,
-                        onUpdate = { viewModel.updatePreferences(it) },
-                        onSaveGeminiApiKey = { viewModel.setGeminiApiKey(it) },
-                        onShiftTimings = { viewModel.shiftAllTimings(it) },
-                        onClearTimings = { viewModel.clearAllTimings() },
-                        onChooseBackupFolder = { backupFolderPicker.launch(null) },
-                        onReplayIntro = {
-                            showAboutSheet = false
-                            viewModel.updatePreferences { it.copy(onboardingSeen = false) }
-                        },
-                        onShowWhatsNew = { showWhatsNew = true },
-                        onClose = { showAboutSheet = false }
-                    )
+                }
+                AnimatedVisibility(
+                    visible = showAboutSheet,
+                    enter = slideInHorizontally(spring(dampingRatio = 0.82f, stiffness = 320f)) { it },
+                    exit = slideOutHorizontally(tween(260)) { it }
+                ) {
+                        SettingsScreen(
+                            prefs = prefs,
+                            onUpdate = { viewModel.updatePreferences(it) },
+                            onSaveGeminiApiKey = { viewModel.setGeminiApiKey(it) },
+                            onShiftTimings = { viewModel.shiftAllTimings(it) },
+                            onClearTimings = { viewModel.clearAllTimings() },
+                            onChooseBackupFolder = { backupFolderPicker.launch(null) },
+                            onReplayIntro = {
+                                showAboutSheet = false
+                                viewModel.updatePreferences { it.copy(onboardingSeen = false) }
+                            },
+                            onShowWhatsNew = { showWhatsNew = true },
+                            onClose = { showAboutSheet = false }
+                        )
                 }
 
                 // Shown once after each update, and from Settings
@@ -492,7 +503,7 @@ class MainActivity : ComponentActivity() {
 
                 if (showGeminiKeyPrompt) {
                     var keyDraft by remember { mutableStateOf(state.preferences.geminiApiKey) }
-                    androidx.compose.material3.AlertDialog(
+                    com.xmithu16.syncyy.ui.apple.AlertDialog(
                         onDismissRequest = { showGeminiKeyPrompt = false },
                         title = { androidx.compose.material3.Text("Gemini AI Sync (Beta)") },
                         text = {
@@ -501,7 +512,7 @@ class MainActivity : ComponentActivity() {
                                     "Enter your Gemini API key so Syncyy can listen to the audio and generate word-level timestamps."
                                 )
                                 androidx.compose.foundation.layout.Spacer(Modifier.padding(top = 8.dp))
-                                androidx.compose.material3.OutlinedTextField(
+                                com.xmithu16.syncyy.ui.apple.OutlinedTextField(
                                     value = keyDraft,
                                     onValueChange = { keyDraft = it },
                                     singleLine = true,
@@ -510,7 +521,7 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         confirmButton = {
-                            androidx.compose.material3.Button(
+                            com.xmithu16.syncyy.ui.apple.Button(
                                 onClick = {
                                     val clean = keyDraft.trim()
                                     if (clean.isNotEmpty()) {
@@ -525,7 +536,7 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         dismissButton = {
-                            androidx.compose.material3.TextButton(onClick = { showGeminiKeyPrompt = false }) {
+                            com.xmithu16.syncyy.ui.apple.TextButton(onClick = { showGeminiKeyPrompt = false }) {
                                 androidx.compose.material3.Text("Cancel")
                             }
                         }

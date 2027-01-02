@@ -1,9 +1,9 @@
 package com.xmithu16.syncyy.ui.components
 
+import com.xmithu16.syncyy.ui.apple.appleClick
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -14,7 +14,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.xmithu16.syncyy.glass.GlassAppearance
@@ -78,9 +77,10 @@ fun GlassSurface(
     }
     Box(
         modifier = modifier
+            .appleClick(onClick = onClick)
             .then(surface)
             .clip(shape)
-            .clickable(role = Role.Button, onClick = onClick),
+            
         contentAlignment = Alignment.Center,
         content = content
     )

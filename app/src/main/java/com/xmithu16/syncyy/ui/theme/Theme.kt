@@ -1,7 +1,12 @@
 package com.xmithu16.syncyy.ui.theme
 
 import android.os.Build
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.runtime.CompositionLocalProvider
+import com.xmithu16.syncyy.ui.apple.BounceIndication
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -24,7 +29,7 @@ data class Accents(val dark: List<Color>, val light: List<Color>)
 fun accentsFor(theme: AppTheme): Accents = when (theme) {
     AppTheme.OBSIDIAN, AppTheme.DYNAMIC, AppTheme.ALBUM -> Accents(
         listOf(MintAccent, IrisSecondary, AmberTertiary),
-        listOf(Color(0xFF4F46E5), Color(0xFF047857), Color(0xFFB45309))
+        listOf(Color(0xFF007AFF), Color(0xFF248A3D), Color(0xFFC93400))
     )
     AppTheme.AURORA -> Accents(
         listOf(Color(0xFF5EEAD4), Color(0xFFA78BFA), Color(0xFF86EFAC)),
@@ -60,7 +65,7 @@ private fun schemeFor(theme: AppTheme, dark: Boolean, albumColor: Color?): Color
     return if (dark) {
         darkColorScheme(
             primary = primary,
-            onPrimary = OnMintAccent,
+            onPrimary = if (primary == MintAccent) Color.White else OnMintAccent,
             primaryContainer = lerp(primary, ObsidianBackground, 0.75f),
             onPrimaryContainer = lerp(primary, Color.White, 0.3f),
             secondary = secondary,
@@ -91,13 +96,17 @@ private fun schemeFor(theme: AppTheme, dark: Boolean, albumColor: Color?): Color
             secondaryContainer = lerp(secondary, Color.White, 0.82f),
             onSecondaryContainer = lerp(secondary, Color.Black, 0.45f),
             tertiary = tertiary,
-            background = Color(0xFFF8FAFC),
+            background = Color(0xFFF2F2F7),
+            onBackground = Color.Black,
             surface = Color.White,
-            surfaceVariant = Color(0xFFF1F5F9),
-            surfaceContainerLow = Color(0xFFF8FAFC),
-            surfaceContainer = Color(0xFFF1F5F9),
-            surfaceContainerHigh = Color(0xFFE8EDF3),
-            outlineVariant = Color(0xFFE2E8F0)
+            onSurface = Color.Black,
+            surfaceVariant = Color(0xFFE9E9EE),
+            onSurfaceVariant = Color(0xFF6C6C70),
+            surfaceContainerLow = Color.White,
+            surfaceContainer = Color.White,
+            surfaceContainerHigh = Color(0xFFF2F2F7),
+            outline = Color(0xFFC6C6C8),
+            outlineVariant = Color(0xFFD1D1D6)
         )
     }
 }
@@ -117,6 +126,7 @@ fun isDarkFor(mode: ThemeMode): Boolean = when (mode) {
     ThemeMode.DARK, ThemeMode.AMOLED -> true
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SyncyyTheme(
     theme: AppTheme = AppTheme.OBSIDIAN,
@@ -154,7 +164,13 @@ fun SyncyyTheme(
     MaterialTheme(
         colorScheme = colorScheme,
         typography = SyncyyTypography,
-        shapes = SyncyyShapes,
-        content = content
-    )
+        shapes = SyncyyShapes
+    ) {
+        // No ripples anywhere: presses bounce instead
+        CompositionLocalProvider(
+            LocalRippleConfiguration provides null,
+            LocalIndication provides BounceIndication,
+            content = content
+        )
+    }
 }

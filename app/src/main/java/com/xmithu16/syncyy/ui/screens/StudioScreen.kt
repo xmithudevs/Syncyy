@@ -11,7 +11,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.material3.FilterChip
+import com.xmithu16.syncyy.ui.apple.FilterChip
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -151,7 +151,7 @@ fun StudioScreen(
                 modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp))
             )
             Column(modifier = Modifier.weight(1f)) {
-                Text("Syncyy", style = MaterialTheme.typography.headlineSmall, color = colors.onBackground)
+                Text("Syncyy", style = MaterialTheme.typography.displaySmall, color = colors.onBackground)
                 Text(
                     text = state.project.metadata.title.ifBlank { "Untitled Track" } +
                         if (state.hasUnsavedChanges) " • unsaved" else "",

@@ -1,5 +1,6 @@
 package com.xmithu16.syncyy.ui.components
 
+import com.xmithu16.syncyy.ui.apple.PressSurface
 import androidx.compose.foundation.Canvas
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -13,7 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.xmithu16.syncyy.ui.apple.IconButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,7 +45,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -94,7 +94,7 @@ fun WaveformScrubber(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Box(Modifier.weight(1f)) {
-                Surface(
+                PressSurface(
                     onClick = onPickAudio,
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh

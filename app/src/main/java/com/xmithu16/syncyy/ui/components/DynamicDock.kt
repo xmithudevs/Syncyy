@@ -1,5 +1,7 @@
 package com.xmithu16.syncyy.ui.components
 
+import com.xmithu16.syncyy.ui.apple.SegmentedControl
+import com.xmithu16.syncyy.ui.apple.PressSurface
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -43,7 +45,7 @@ import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.xmithu16.syncyy.ui.apple.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -136,7 +138,7 @@ fun DynamicDock(
                 )
                 .border(
                     width = 0.75.dp,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f),
                     shape = dockShape
                 )
                 .animateContentSize(
@@ -259,7 +261,7 @@ private fun StudioStampDeck(
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         // Play / Pause circular pill
-        Surface(
+        PressSurface(
             onClick = onTogglePlayPause,
             enabled = hasAudio,
             shape = CircleShape,
@@ -360,7 +362,7 @@ private fun EmptyStudioDeck(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Surface(
+        PressSurface(
             onClick = onImportAudio,
             shape = RoundedCornerShape(22.dp),
             color = if (hasAudio) {
@@ -390,7 +392,7 @@ private fun EmptyStudioDeck(
             }
         }
 
-        Surface(
+        PressSurface(
             onClick = onOpenLyricsSheet,
             shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.primary,
@@ -449,7 +451,7 @@ private fun PreviewTransportDeck(
             )
         }
 
-        Surface(
+        PressSurface(
             onClick = onTogglePlayPause,
             enabled = hasAudio,
             shape = RoundedCornerShape(24.dp),
@@ -491,7 +493,7 @@ private fun ExportActionDeck(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Surface(
+        PressSurface(
             onClick = onSaveTtml,
             enabled = hasLyrics,
             shape = RoundedCornerShape(22.dp),
@@ -515,7 +517,7 @@ private fun ExportActionDeck(
             }
         }
 
-        Surface(
+        PressSurface(
             onClick = onShareTtml,
             enabled = hasLyrics,
             shape = RoundedCornerShape(22.dp),
@@ -551,58 +553,21 @@ private fun DockModeSwitcher(
         Triple(SyncyyDestination.EXPORT, "Export", Icons.Rounded.Download)
     )
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .background(Color.Black.copy(alpha = 0.25f))
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        items.forEach { (dest, label, icon) ->
-            val selected = destination == dest
-            val bg by animateColorAsState(
-                targetValue = if (selected) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    Color.Transparent
-                },
-                label = "DockTabBg"
-            )
-            val fg by animateColorAsState(
-                targetValue = if (selected) {
-                    MaterialTheme.colorScheme.onSurface
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                label = "DockTabFg"
-            )
-
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(36.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(bg)
-                    .clickable { onSelect(dest) },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = label,
-                    tint = fg,
-                    modifier = Modifier.size(15.dp)
-                )
-                Spacer(Modifier.width(5.dp))
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
-                    ),
-                    color = fg
-                )
-            }
+    SegmentedControl(
+        options = items.map { it.first },
+        selected = destination,
+        onSelect = onSelect,
+        height = 40.dp
+    ) { option, selected ->
+        val (_, label, icon) = items.first { it.first == option }
+        val fg by animateColorAsState(
+            targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            label = "DockTabFg"
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(5.dp))
+            Text(label, style = MaterialTheme.typography.labelLarge, color = fg)
         }
     }
 }

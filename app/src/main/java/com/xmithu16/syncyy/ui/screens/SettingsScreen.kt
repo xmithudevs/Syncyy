@@ -1,5 +1,6 @@
 package com.xmithu16.syncyy.ui.screens
 
+import com.xmithu16.syncyy.ui.apple.TextSegments
 import com.xmithu16.syncyy.domain.LINK_FETCH_ENABLED
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,18 +25,17 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Copyright
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.PrivacyTip
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
+import com.xmithu16.syncyy.ui.apple.AlertDialog
+import com.xmithu16.syncyy.ui.apple.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.xmithu16.syncyy.ui.apple.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
+import com.xmithu16.syncyy.ui.apple.OutlinedButton
+import com.xmithu16.syncyy.ui.apple.OutlinedTextField
+import com.xmithu16.syncyy.ui.apple.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.xmithu16.syncyy.ui.apple.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -83,7 +83,7 @@ fun SettingsScreen(
                 IconButton(onClick = onClose) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back")
                 }
-                Text("Settings", style = MaterialTheme.typography.headlineSmall)
+                Text("Settings", style = MaterialTheme.typography.displaySmall)
             }
             Column(
                 modifier = Modifier
@@ -140,15 +140,7 @@ fun SettingsScreen(
                             }
                         }
                     }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ThemeMode.entries.forEach { mode ->
-                            FilterChip(
-                                selected = prefs.themeMode == mode,
-                                onClick = { onUpdate { it.copy(themeMode = mode) } },
-                                label = { Text(mode.label) }
-                            )
-                        }
-                    }
+                    TextSegments(ThemeMode.entries, prefs.themeMode, { it.label }) { mode -> onUpdate { it.copy(themeMode = mode) } }
                 }
 
                 SectionCard("Basics") {
@@ -185,15 +177,7 @@ fun SettingsScreen(
                 }
 
                 SectionCard("Current word style") {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        WordMarker.entries.forEach { marker ->
-                            FilterChip(
-                                selected = prefs.wordMarker == marker,
-                                onClick = { onUpdate { it.copy(wordMarker = marker) } },
-                                label = { Text(marker.label) }
-                            )
-                        }
-                    }
+                    TextSegments(WordMarker.entries, prefs.wordMarker, { it.label }) { marker -> onUpdate { it.copy(wordMarker = marker) } }
                 }
 
                 SectionCard("Karaoke") {

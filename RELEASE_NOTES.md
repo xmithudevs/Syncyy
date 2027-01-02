@@ -1,8 +1,7 @@
-## Beta: Link Fetch
+## Beta: new look
 
-- Paste a **YouTube, YT Music or SoundCloud** link and the song is added for you.
-- Or type a song name and pick from the list (needs a free YouTube API key).
-- You need a **cobalt server** that you run or have permission to use. [How to set it up](https://github.com/xmithudevs/Syncyy/blob/material-glass/docs/LINK_FETCH.md).
-- Only download songs you have the right to use.
+- An Apple-style redesign: iOS colors, the Inter font, grouped settings and large titles.
+- Every button squishes and bounces back. New switches, sliders, pop-ups and a sliding tab bar.
+- Link Fetch is hidden for now.
 
-**To install:** download `syncyy.apk` below and open it on your Android phone (8.0 or newer).
+This is a beta, so tell us what looks off. **To install:** download `syncyy.apk` below and open it on your Android phone (8.0 or newer).

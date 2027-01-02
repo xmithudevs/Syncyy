@@ -1,5 +1,6 @@
 package com.xmithu16.syncyy.ui.components
 
+import com.xmithu16.syncyy.ui.apple.PressSurface
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.spring
@@ -22,7 +23,6 @@ import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -103,7 +103,7 @@ fun SeekButton(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         STEPS.reversed().forEach { ms ->
-                            Surface(
+                            PressSurface(
                                 onClick = {
                                     onSetStep(ms)
                                     onSeekBy(sign * ms.toLong())

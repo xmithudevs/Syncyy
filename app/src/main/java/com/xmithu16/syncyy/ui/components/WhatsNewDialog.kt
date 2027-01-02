@@ -4,18 +4,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import com.xmithu16.syncyy.ui.apple.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.xmithu16.syncyy.ui.apple.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 // Keep these in everyday words
 private val NEWS = listOf(
-    "Find lyrics online" to "Tap Add Lyrics, then search by song name. Pick a result and it is pasted for you. This needs internet.",
-    "Line by line" to "When you add lyrics, you can now choose one tap per line instead of one tap per word."
+    "A whole new look" to "Syncyy now looks and feels like an Apple app, with a new font, colors and grouped settings.",
+    "Bouncy buttons" to "Everything you tap squishes and springs back. Switches, sliders and pop-ups are new too."
 )
 
 @Composable
