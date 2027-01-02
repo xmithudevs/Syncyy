@@ -184,6 +184,9 @@ fun SettingsScreen(
                     SwitchRow("Glow style (beta)", "Glow around the word being sung", prefs.appleMusicBetaStyle) { on ->
                         onUpdate { it.copy(appleMusicBetaStyle = on) }
                     }
+                    SwitchRow("Album art background", "A soft moving cover behind the lyrics", prefs.albumArtBackground) { on ->
+                        onUpdate { it.copy(albumArtBackground = on) }
+                    }
                     SwitchRow("Blur other lines", "Only the line being sung stays sharp (Android 12+)", prefs.blurInactiveLines) { on ->
                         onUpdate { it.copy(blurInactiveLines = on) }
                     }

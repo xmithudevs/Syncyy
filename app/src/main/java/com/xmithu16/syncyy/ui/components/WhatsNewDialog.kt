@@ -14,10 +14,11 @@ import androidx.compose.ui.unit.dp
 
 // Keep these in everyday words
 private val NEWS = listOf(
-    "Less lag" to "The app does much less work while a song plays or sits paused.",
-    "Smoother karaoke" to "Lines now slide up one after another, and light sweeps across each word as it is sung.",
-    "Blur is your choice" to "Other lines stay sharp. Turn on \"Blur other lines\" in Settings if you like the blur.",
-    "A whole new look" to "Syncyy looks and feels like an Apple app, with bouncy buttons."
+    "Redo one line" to "Long-press a word and tap Redo this line. The song jumps back and you tap only that line.",
+    "Share to Syncyy" to "In another app, share a song and pick Syncyy.",
+    "Album art karaoke" to "Your song's cover now glows softly behind the lyrics.",
+    "Export checker" to "The Export screen shows missed words, with a Fix button.",
+    "New intro" to "The welcome screens got a fresh look."
 )
 
 @Composable

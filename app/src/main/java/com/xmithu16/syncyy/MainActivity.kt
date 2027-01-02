@@ -81,6 +81,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Not again after a rotation or a relaunch from Recents
+        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
+            openShared(intent)
+        }
         setContent {
             val state by viewModel.uiState.collectAsState()
             val prefs = state.preferences
@@ -106,6 +110,7 @@ class MainActivity : ComponentActivity() {
             val loop by viewModel.loop.collectAsState()
             val stampFilter by viewModel.stampFilter.collectAsState()
             val albumColor by viewModel.albumColor.collectAsState()
+            val cover by viewModel.cover.collectAsState()
             val take by viewModel.take.collectAsState()
 
             SyncyyTheme(theme = prefs.theme, mode = prefs.themeMode, albumColor = albumColor?.let { Color(it) }) {
@@ -343,7 +348,8 @@ class MainActivity : ComponentActivity() {
                                             else micPermission.launch(Manifest.permission.RECORD_AUDIO)
                                         },
                                         onPlayTake = { viewModel.toggleTakePlayback() },
-                                        onShareTake = shareTake
+                                        onShareTake = shareTake,
+                                        cover = cover
                                     )
 
                                     SyncyyDestination.EXPORT -> ExportScreen(
@@ -359,6 +365,10 @@ class MainActivity : ComponentActivity() {
                                             lrcSaveCreator.launch("$name.lrc")
                                         },
                                         lrcText = { viewModel.lrcText() },
+                                        onFix = { pointer ->
+                                            viewModel.selectWord(pointer, seekIfStamped = true)
+                                            viewModel.setDestination(SyncyyDestination.STUDIO)
+                                        },
                                         onLoadProjectJson = {
                                             jsonLoadPicker.launch(arrayOf("application/json", "*/*"))
                                         }
@@ -462,7 +472,8 @@ class MainActivity : ComponentActivity() {
                                 ?: ((line.words.getOrNull(ptr.wordIndex)?.beginMs ?: 0L) - 1500L).coerceAtLeast(0L),
                             latestMs = line.words.getOrNull(ptr.wordIndex + 1)?.beginMs,
                             onSetTiming = { p, begin, end -> viewModel.setWordTiming(p, begin, end) },
-                            onPlayRange = { begin, end -> viewModel.playRange(begin, end) }
+                            onPlayRange = { begin, end -> viewModel.playRange(begin, end) },
+                            onRedoLine = { idx -> viewModel.redoLine(idx) }
                         )
                     } else {
                         editingPointer = null
@@ -575,7 +586,7 @@ class MainActivity : ComponentActivity() {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {}
                 } else if (!prefs.onboardingSeen) {
                     // Surface stops taps reaching the screen underneath
-                    Surface(Modifier.fillMaxSize()) {
+                    Surface(Modifier.fillMaxSize(), color = androidx.compose.ui.graphics.Color.Transparent) {
                         OnboardingScreen(
                             onDone = { viewModel.updatePreferences { it.copy(onboardingSeen = true, lastSeenVersion = version) } }
                         )
@@ -584,6 +595,23 @@ class MainActivity : ComponentActivity() {
               }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        openShared(intent)
+    }
+
+    private fun openShared(intent: Intent) {
+        @Suppress("DEPRECATION")
+        val uri = when (intent.action) {
+            Intent.ACTION_SEND -> intent.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM)
+            Intent.ACTION_VIEW -> intent.data
+            else -> null
+        } ?: return
+        // Only content links: a file path could point at Syncyy's own private files
+        if (uri.scheme == "content") viewModel.importShared(uri)
     }
 
     override fun onStop() {

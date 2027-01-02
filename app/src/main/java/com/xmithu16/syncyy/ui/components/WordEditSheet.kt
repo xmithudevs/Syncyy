@@ -72,7 +72,8 @@ fun WordEditSheet(
     earliestMs: Long,
     latestMs: Long?,
     onSetTiming: (WordPointer, Long, Long) -> Unit,
-    onPlayRange: (Long, Long) -> Unit
+    onPlayRange: (Long, Long) -> Unit,
+    onRedoLine: (Int) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val word = line.words.getOrNull(pointer.wordIndex)
@@ -136,6 +137,16 @@ fun WordEditSheet(
                 } else {
                     Text("Stamp this word to set its start and end.", style = MaterialTheme.typography.bodyMedium)
                 }
+
+                    if (!line.isInstrumental) {
+                        OutlinedButton(
+                            onClick = {
+                                onRedoLine(pointer.lineIndex)
+                                onDismiss()
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Redo this line") }
+                    }
 
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),

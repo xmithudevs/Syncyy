@@ -38,4 +38,20 @@ object AlbumColor {
             colors[best].takeIf { weights[best] > 8f }
         }.getOrNull()
     }
+
+    /** The cover shrunk to a few pixels: stretched over the screen it reads as a soft blur. */
+    suspend fun cover(context: Context, uri: Uri): Bitmap? = withContext(Dispatchers.IO) {
+        runCatching {
+            val retriever = MediaMetadataRetriever()
+            val bytes = try {
+                retriever.setDataSource(context, uri)
+                retriever.embeddedPicture
+            } finally {
+                retriever.release()
+            } ?: return@runCatching null
+            val options = BitmapFactory.Options().apply { inSampleSize = 4 }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+                ?.let { Bitmap.createScaledBitmap(it, 24, 24, true) }
+        }.getOrNull()
+    }
 }

@@ -1,5 +1,6 @@
 package com.xmithu16.syncyy
 
+import com.xmithu16.syncyy.domain.ExportCheck
 import com.xmithu16.syncyy.domain.LinkFetch
 import com.xmithu16.syncyy.domain.LinkPlatform
 import com.xmithu16.syncyy.domain.OnlineLyrics
@@ -231,6 +232,15 @@ class SyncyyDomainTests {
         assertTrue(failed!!.message!!.contains("server key"))
         assertEquals("3:05", LinkFetch.clock("PT3M5S"))
         assertEquals("My Song.mp3", LinkFetch.fileName("My / Song", "x.mp3"))
+    }
+
+    @Test
+    fun `export checker finds missed and out of order words`() {
+        val line = LyricLine(
+            words = listOf(LyricWord(text = "a", beginMs = 2000L), LyricWord(text = "b", beginMs = 1000L), LyricWord(text = "c"))
+        )
+        val found = ExportCheck.problems(listOf(line))
+        assertEquals(listOf(2, 1), found.map { it.pointer.wordIndex })
     }
 }
 

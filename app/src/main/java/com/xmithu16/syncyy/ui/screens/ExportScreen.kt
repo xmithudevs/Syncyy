@@ -1,5 +1,9 @@
 package com.xmithu16.syncyy.ui.screens
 
+import com.xmithu16.syncyy.domain.ExportCheck
+import com.xmithu16.syncyy.data.model.WordPointer
+import com.xmithu16.syncyy.ui.apple.TextButton
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -57,6 +61,7 @@ fun ExportScreen(
     onLoadProjectJson: () -> Unit,
     onSaveLrc: () -> Unit,
     lrcText: () -> String,
+    onFix: (WordPointer) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val meta = state.project.metadata
@@ -91,6 +96,24 @@ fun ExportScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                        }
+                    }
+                }
+                val problems = remember(state.project.lines) { ExportCheck.problems(state.project.lines) }
+                SectionCard("Export checker") {
+                    if (state.project.lines.isEmpty()) {
+                        Text("Add lyrics first.", style = MaterialTheme.typography.bodyMedium)
+                    } else if (problems.isEmpty()) {
+                        Text("All good. Nothing missed.", style = MaterialTheme.typography.bodyMedium)
+                    } else {
+                        problems.take(8).forEach { problem ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(problem.message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                                TextButton(onClick = { onFix(problem.pointer) }) { Text("Fix") }
+                            }
+                        }
+                        if (problems.size > 8) {
+                            Text("and ${problems.size - 8} more", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }

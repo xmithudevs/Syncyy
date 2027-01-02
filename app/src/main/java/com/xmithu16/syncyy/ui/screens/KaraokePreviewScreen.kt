@@ -1,5 +1,11 @@
 package com.xmithu16.syncyy.ui.screens
 
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
@@ -79,6 +85,7 @@ fun KaraokePreviewScreen(
     onRecord: () -> Unit,
     onPlayTake: () -> Unit,
     onShareTake: () -> Unit,
+    cover: Bitmap? = null,
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
@@ -127,9 +134,11 @@ fun KaraokePreviewScreen(
                     )
                 )
             )
-            .statusBarsPadding()
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        if (cover != null && state.preferences.albumArtBackground) {
+            ArtBackground(cover, state.player.isPlaying)
+        }
+        Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
             // Minimalist Karaoke Header
             Row(
                 modifier = Modifier
@@ -372,5 +381,36 @@ fun KaraokePreviewScreen(
                 }
             }
         }
+    }
+}
+
+/** The song's cover, huge and soft, slowly turning while it plays. */
+@Composable
+private fun ArtBackground(cover: Bitmap, isPlaying: Boolean) {
+    val turn = remember { Animatable(0f) }
+    LaunchedEffect(isPlaying) {
+        while (isPlaying) {
+            turn.animateTo(turn.value + 360f, tween(60_000, easing = LinearEasing))
+        }
+    }
+    val image = remember(cover) { cover.asImageBitmap() }
+    val shade = MaterialTheme.colorScheme.background
+    Box(Modifier.fillMaxSize().clipToBounds()) {
+        Image(
+            bitmap = image,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            filterQuality = FilterQuality.High,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    // Big enough that no corner shows while it turns
+                    scaleX = 2.4f
+                    scaleY = 2.4f
+                    rotationZ = turn.value
+                }
+                .blur(40.dp)
+        )
+        Box(Modifier.fillMaxSize().background(shade.copy(alpha = 0.66f)))
     }
 }

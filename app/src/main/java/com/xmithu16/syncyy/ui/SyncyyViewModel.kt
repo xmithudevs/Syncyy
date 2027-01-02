@@ -1,5 +1,8 @@
 package com.xmithu16.syncyy.ui
 
+import android.graphics.Bitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.xmithu16.syncyy.domain.LinkFetch
 import com.xmithu16.syncyy.domain.FetchError
 import com.xmithu16.syncyy.domain.TrackHit
@@ -242,10 +245,14 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
     val stampFilter: StateFlow<Singer?> = _stampFilter.asStateFlow()
     private val _albumColor = MutableStateFlow<Int?>(null)
     val albumColor: StateFlow<Int?> = _albumColor.asStateFlow()
+    private val _cover = MutableStateFlow<Bitmap?>(null)
+    val cover: StateFlow<Bitmap?> = _cover.asStateFlow()
     private val _take = MutableStateFlow(TakeState(hasTake = takes.file.exists()))
     val take: StateFlow<TakeState> = _take.asStateFlow()
     private var takeStartMs = 0L
     private var heldWord: String? = null
+    private var redoLineId: String? = null
+    private val ready: Job
 
     init {
         viewModelScope.launch {
@@ -260,9 +267,10 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
             _project.map { it.audioUri }.distinctUntilChanged().collect { uri ->
                 _loop.value = LoopRange()
                 _albumColor.value = uri?.let { AlbumColor.extract(getApplication(), Uri.parse(it)) }
+                _cover.value = uri?.let { AlbumColor.cover(getApplication(), Uri.parse(it)) }
             }
         }
-        viewModelScope.launch {
+        ready = viewModelScope.launch {
             _sessions.value = repo.loadSessions()
             val saved = repo.loadDraft()
             if (saved != null) {
@@ -473,6 +481,64 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
      * Stamps the currently selected word (or instrumental break) at the current playback position
      * and advances selection to the next word.
      */
+    /** Forgets one line's taps and plays from just before it. */
+    fun redoLine(lineIndex: Int) {
+        val line = _project.value.lines.getOrNull(lineIndex) ?: return
+        if (line.isInstrumental || line.words.isEmpty()) return
+        val start = line.words.mapNotNull { it.beginMs }.minOrNull()
+        pushUndo()
+        _loop.value = LoopRange()
+        modifyLine(lineIndex) { old ->
+            old.copy(words = old.words.map { it.copy(beginMs = null, endMs = null, customEnd = false) })
+        }
+        _stampFilter.value = null
+        _selectedPointer.value = WordPointer(lineIndex, 0)
+        redoLineId = line.id
+        if (start != null) audioPlayer.seekTo((start - 2000L).coerceAtLeast(0L))
+        audioPlayer.play()
+        _snackbarEvents.tryEmit("Tap this line again")
+    }
+
+    private fun finishRedo() {
+        val id = redoLineId ?: return
+        val line = _project.value.lines.firstOrNull { it.id == id }
+        if (line != null && line.words.any { !it.isStamped }) return
+        redoLineId = null
+        if (line == null) return
+        // Let the last word ring out before stopping
+        viewModelScope.launch {
+            delay(1200L)
+            audioPlayer.pause()
+            _snackbarEvents.tryEmit("Line redone")
+        }
+    }
+
+    /** A song shared from another app is copied in, because access to it doesn't last. */
+    fun importShared(uri: Uri) {
+        viewModelScope.launch {
+            ready.join()
+            val ctx = getApplication<Application>()
+            val copied = withContext(Dispatchers.IO) {
+                runCatching {
+                    val name = resolveFileName(uri) ?: "Shared song.mp3"
+                    val folder = File(ctx.filesDir, "shared/${System.currentTimeMillis()}")
+                    folder.mkdirs()
+                    val file = File(folder, LinkFetch.fileName(name.substringBeforeLast('.'), name))
+                    ctx.contentResolver.openInputStream(uri)!!.use { input ->
+                        file.outputStream().use { input.copyTo(it) }
+                    }
+                    file
+                }.getOrNull()
+            }
+            if (copied == null) {
+                _snackbarEvents.tryEmit("Couldn't open that song")
+            } else {
+                _destination.value = SyncyyDestination.STUDIO
+                loadAudioUri(Uri.fromFile(copied))
+            }
+        }
+    }
+
     fun stampCurrentWord(): Boolean {
         val lines = _project.value.lines
         if (lines.isEmpty()) return false
@@ -517,6 +583,8 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
         if (curFlatIdx >= 0 && curFlatIdx + 1 < flat.size) {
             _selectedPointer.value = flat[curFlatIdx + 1]
         }
+        // With hold-to-stamp the line is done when the finger lifts
+        if (!uiState.value.preferences.holdToStamp) finishRedo()
         return true
     }
 
@@ -568,6 +636,7 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
                 }
             })
         }
+        finishRedo()
     }
 
     fun setStampFilter(singer: Singer?) {

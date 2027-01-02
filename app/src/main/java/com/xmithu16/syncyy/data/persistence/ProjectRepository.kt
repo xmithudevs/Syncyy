@@ -75,7 +75,8 @@ data class SyncyyPreferences(
     val cobaltServer: String = "",
     val cobaltKey: String = "",
     val youtubeKey: String = "",
-    val blurInactiveLines: Boolean = false
+    val blurInactiveLines: Boolean = false,
+    val albumArtBackground: Boolean = true
 )
 
 class ProjectRepository(private val context: Context) {
@@ -120,6 +121,7 @@ class ProjectRepository(private val context: Context) {
         val COBALT_KEY = stringPreferencesKey("cobalt_key")
         val YOUTUBE_KEY = stringPreferencesKey("youtube_key")
         val BLUR_LINES = booleanPreferencesKey("blur_inactive_lines")
+        val ALBUM_ART = booleanPreferencesKey("album_art_background")
     }
 
     private inline fun <reified T : Enum<T>> enumOr(name: String?, fallback: T): T =
@@ -155,7 +157,8 @@ class ProjectRepository(private val context: Context) {
             cobaltServer = prefs[Keys.COBALT_SERVER] ?: "",
             cobaltKey = prefs[Keys.COBALT_KEY] ?: "",
             youtubeKey = prefs[Keys.YOUTUBE_KEY] ?: "",
-            blurInactiveLines = prefs[Keys.BLUR_LINES] ?: false
+            blurInactiveLines = prefs[Keys.BLUR_LINES] ?: false,
+            albumArtBackground = prefs[Keys.ALBUM_ART] ?: true
         )
     }
 
@@ -191,6 +194,7 @@ class ProjectRepository(private val context: Context) {
             prefs[Keys.COBALT_KEY] = next.cobaltKey.trim()
             prefs[Keys.YOUTUBE_KEY] = next.youtubeKey.trim()
             prefs[Keys.BLUR_LINES] = next.blurInactiveLines
+            prefs[Keys.ALBUM_ART] = next.albumArtBackground
         }
     }
 
