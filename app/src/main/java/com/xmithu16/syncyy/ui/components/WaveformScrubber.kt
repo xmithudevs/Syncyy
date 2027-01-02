@@ -194,6 +194,8 @@ private fun WavySlider(
             }
     ) {
         val inset = 4.dp.toPx()
+        // Only follow the wave while it shows, so a paused song doesn't redraw every frame
+        val shift = if (amplitude > 0.01f) phase else 0f
         val width = size.width - 2 * inset
         val mid = size.height / 2
         val head = inset + width * fraction
@@ -204,10 +206,10 @@ private fun WavySlider(
             val path = Path()
             val wave = 28.dp.toPx()
             var x = inset
-            path.moveTo(x, mid + sin(x / wave * 2 * PI.toFloat() - phase) * amplitude.dp.toPx())
+            path.moveTo(x, mid + sin(x / wave * 2 * PI.toFloat() - shift) * amplitude.dp.toPx())
             while (x < head - gap) {
                 x = minOf(x + 3f, head - gap)
-                path.lineTo(x, mid + sin(x / wave * 2 * PI.toFloat() - phase) * amplitude.dp.toPx())
+                path.lineTo(x, mid + sin(x / wave * 2 * PI.toFloat() - shift) * amplitude.dp.toPx())
             }
             drawPath(path, active, style = line)
         }

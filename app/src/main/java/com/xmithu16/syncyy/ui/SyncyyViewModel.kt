@@ -116,6 +116,11 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
     private var fetchJob: Job? = null
     private var lastFetch: Pair<String, TrackHit?>? = null
 
+    private var balanceKey: Triple<List<LyricLine>, TimingMode, Long>? = null
+    private var balanceCache: Map<String, BalancedLineTiming> = emptyMap()
+    private var lastActiveLines: Set<String> = emptySet()
+    private var lastActiveWords: Set<String> = emptySet()
+
     val uiState: StateFlow<SyncyyUiState> = combine(
         _project,
         audioPlayer.state,
@@ -152,11 +157,19 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
             project
         }
 
-        val balanced = TimingBalancer.balance(
-            lines = updatedProject.lines,
-            mode = updatedProject.timingMode,
-            audioDurationMs = effectiveDuration
-        )
+        // The player ticks 60 times a second; only rebalance when the lyrics change
+        val key = balanceKey
+        if (key == null || key.first !== updatedProject.lines ||
+            key.second != updatedProject.timingMode || key.third != effectiveDuration
+        ) {
+            balanceKey = Triple(updatedProject.lines, updatedProject.timingMode, effectiveDuration)
+            balanceCache = TimingBalancer.balance(
+                lines = updatedProject.lines,
+                mode = updatedProject.timingMode,
+                audioDurationMs = effectiveDuration
+            )
+        }
+        val balanced = balanceCache
 
         // Duets can have two lines singing at once
         val activeLines = LinkedHashSet<String>()
@@ -171,6 +184,10 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
         }
+
+        // Hand back the same sets until they change, so the lyric cards aren't redrawn every tick
+        if (activeLines != lastActiveLines) lastActiveLines = activeLines
+        if (activeWords != lastActiveWords) lastActiveWords = activeWords
 
         var stamped = 0
         var total = 0
@@ -198,8 +215,8 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
             selectedPointer = selected,
             activePlaybackWordId = activeWords.firstOrNull(),
             activePlaybackLineId = activeLines.firstOrNull(),
-            activeWordIds = activeWords,
-            activeLineIds = activeLines,
+            activeWordIds = lastActiveWords,
+            activeLineIds = lastActiveLines,
             canUndo = undoStack.isNotEmpty(),
             canRedo = redoStack.isNotEmpty(),
             hasUnsavedChanges = hasUnsaved,

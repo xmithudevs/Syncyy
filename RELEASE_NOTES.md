@@ -1,9 +1,7 @@
-## Beta: smoother karaoke
+## Beta: less lag
 
-- Lines slide up one after another, like Apple Music.
-- Light sweeps across each word as it is sung.
-- The sung line stays lined up with the others.
-- Blur on other lines is now off. Turn it on in Settings if you want it.
-- Includes the Apple-style redesign from 1.4.0.
+- The app does much less work while a song plays or sits paused.
+- Built in a faster mode.
+- Includes the new karaoke scrolling and the Apple-style redesign.
 
-This is a beta, so tell us what looks off. **To install:** download `syncyy.apk` below and open it on your Android phone (8.0 or newer).
+This is a beta, so tell us what still feels slow. **To install:** download `syncyy.apk` below and open it on your Android phone (8.0 or newer).
