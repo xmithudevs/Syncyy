@@ -79,8 +79,7 @@ fun GlassSurface(
         modifier = modifier
             .appleClick(onClick = onClick)
             .then(surface)
-            .clip(shape)
-            
+            .clip(shape),
         contentAlignment = Alignment.Center,
         content = content
     )
