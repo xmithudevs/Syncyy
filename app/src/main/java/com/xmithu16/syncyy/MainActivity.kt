@@ -203,6 +203,12 @@ class MainActivity : ComponentActivity() {
                     if (state.destination != SyncyyDestination.PREVIEW) viewModel.stopSingAlong()
                 }
 
+                val exportFolderPicker = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.OpenDocumentTree()
+                ) { uri ->
+                    uri?.let { viewModel.chooseExportFolder(it) }
+                }
+
                 val jsonSaveCreator = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.CreateDocument("application/json")
                 ) { uri ->
@@ -333,6 +339,7 @@ class MainActivity : ComponentActivity() {
                                             onSetStampFilter = { viewModel.setStampFilter(it) },
                                             onUndo = { viewModel.undo() },
                                             onRedo = { viewModel.redo() },
+                                            onSaveLyrics = { viewModel.saveCurrentSession(isDraft = false) },
                                             onOpenLinkFetch = { linkOrigin = it },
                                             onAudioBoxPlaced = { audioBox = it }
                                         )
@@ -358,11 +365,15 @@ class MainActivity : ComponentActivity() {
                                         onToggleTimingMode = { viewModel.toggleTimingMode() },
                                         onSaveProjectJson = {
                                             val name = state.project.metadata.title.ifBlank { "syncyy_project" }
-                                            jsonSaveCreator.launch("$name.json")
+                                            scope.launch {
+                                if (!viewModel.saveToExportFolder("json")) jsonSaveCreator.launch("$name.json")
+                            }
                                         },
                                         onSaveLrc = {
                                             val name = state.project.metadata.title.ifBlank { "syncyy_lyrics" }
-                                            lrcSaveCreator.launch("$name.lrc")
+                                            scope.launch {
+                                if (!viewModel.saveToExportFolder("lrc")) lrcSaveCreator.launch("$name.lrc")
+                            }
                                         },
                                         lrcText = { viewModel.lrcText() },
                                         onFix = { pointer ->
@@ -407,7 +418,9 @@ class MainActivity : ComponentActivity() {
                             onOpenLyricsSheet = { showLyricsSheet = true },
                             onSaveTtml = {
                                 val name = state.project.metadata.title.ifBlank { "syncyy_lyrics" }
-                                ttmlSaveCreator.launch("$name.ttml")
+                                scope.launch {
+                                if (!viewModel.saveToExportFolder("ttml")) ttmlSaveCreator.launch("$name.ttml")
+                            }
                             },
                             onShareTtml = shareTtml,
                             modifier = Modifier.align(Alignment.BottomCenter)
@@ -495,6 +508,7 @@ class MainActivity : ComponentActivity() {
                             onShiftTimings = { viewModel.shiftAllTimings(it) },
                             onClearTimings = { viewModel.clearAllTimings() },
                             onChooseBackupFolder = { backupFolderPicker.launch(null) },
+                        onChooseExportFolder = { exportFolderPicker.launch(null) },
                             onReplayIntro = {
                                 showAboutSheet = false
                                 viewModel.updatePreferences { it.copy(onboardingSeen = false) }

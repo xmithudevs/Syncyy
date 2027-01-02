@@ -1,5 +1,7 @@
 package com.xmithu16.syncyy.ui.theme
 
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import android.os.Build
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -49,11 +51,31 @@ fun accentsFor(theme: AppTheme): Accents = when (theme) {
     )
 }
 
+/** The cover's hue, turned bright: a dark brown becomes a warm peach. */
+internal fun glow(color: Color): Color {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(color.toArgb(), hsv)
+    // Near-grey covers stay neutral instead of picking up a random tint
+    val saturation = if (hsv[1] < 0.08f) hsv[1] else hsv[1].coerceIn(0.4f, 0.65f)
+    var bright = Color(android.graphics.Color.HSVToColor(floatArrayOf(hsv[0], saturation, 1f)))
+    // Blues and purples still look dim at full brightness
+    while (bright.luminance() < 0.42f) bright = lerp(bright, Color.White, 0.12f)
+    return bright
+}
+
+private fun ink(color: Color): Color {
+    var deep = color
+    while (deep.luminance() > 0.14f) deep = lerp(deep, Color.Black, 0.12f)
+    return deep
+}
+
+private fun textOn(color: Color): Color = if (color.luminance() > 0.35f) Color.Black else Color.White
+
 private fun schemeFor(theme: AppTheme, dark: Boolean, albumColor: Color?): ColorScheme {
     // Without cover art the album theme falls back to Obsidian
     val accents = if (theme == AppTheme.ALBUM && albumColor != null) {
-        val soft = lerp(albumColor, Color.White, 0.45f)
-        val deep = lerp(albumColor, Color.Black, 0.4f)
+        val soft = glow(albumColor)
+        val deep = ink(albumColor)
         Accents(
             listOf(soft, lerp(soft, IrisSecondary, 0.5f), lerp(soft, AmberTertiary, 0.5f)),
             listOf(deep, lerp(deep, Color(0xFF047857), 0.5f), lerp(deep, Color(0xFFB45309), 0.5f))
@@ -65,7 +87,7 @@ private fun schemeFor(theme: AppTheme, dark: Boolean, albumColor: Color?): Color
     return if (dark) {
         darkColorScheme(
             primary = primary,
-            onPrimary = if (primary == MintAccent) Color.White else OnMintAccent,
+            onPrimary = if (primary == MintAccent) Color.White else textOn(primary),
             primaryContainer = lerp(primary, ObsidianBackground, 0.75f),
             onPrimaryContainer = lerp(primary, Color.White, 0.3f),
             secondary = secondary,
@@ -89,7 +111,7 @@ private fun schemeFor(theme: AppTheme, dark: Boolean, albumColor: Color?): Color
     } else {
         lightColorScheme(
             primary = primary,
-            onPrimary = Color.White,
+            onPrimary = textOn(primary),
             primaryContainer = lerp(primary, Color.White, 0.82f),
             onPrimaryContainer = lerp(primary, Color.Black, 0.45f),
             secondary = secondary,

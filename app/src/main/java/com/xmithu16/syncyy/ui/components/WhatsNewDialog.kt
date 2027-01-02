@@ -14,11 +14,9 @@ import androidx.compose.ui.unit.dp
 
 // Keep these in everyday words
 private val NEWS = listOf(
-    "Redo one line" to "Long-press a word and tap Redo this line. The song jumps back and you tap only that line.",
-    "Share to Syncyy" to "In another app, share a song and pick Syncyy.",
-    "Album art karaoke" to "Your song's cover now glows softly behind the lyrics.",
-    "Export checker" to "The Export screen shows missed words, with a Fix button.",
-    "New intro" to "The welcome screens got a fresh look."
+    "Brighter colors" to "Colors from your album cover are now light and easy to read.",
+    "Export folder" to "Pick a folder in Settings and saving no longer opens the file picker.",
+    "Save lyrics button" to "On the Studio screen, save your lyrics to the menu with one tap."
 )
 
 @Composable

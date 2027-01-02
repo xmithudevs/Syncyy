@@ -1,5 +1,7 @@
 package com.xmithu16.syncyy.ui
 
+import com.xmithu16.syncyy.data.persistence.ExportFolder
+import kotlinx.serialization.json.Json
 import android.graphics.Bitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -832,6 +834,34 @@ class SyncyyViewModel(application: Application) : AndroidViewModel(application) 
         updateProject { it.copy(lines = TimingTools.clear(it.lines)) }
         _selectedPointer.value = findFirstSelectableWord(_project.value.lines)
         _snackbarEvents.tryEmit("Cleared all stamps (Undo brings them back)")
+    }
+
+    fun chooseExportFolder(uri: Uri) {
+        runCatching {
+            getApplication<Application>().contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+        }.onSuccess {
+            updatePreferences { it.copy(exportFolder = uri.toString()) }
+            _snackbarEvents.tryEmit("Export folder set")
+        }.onFailure { _snackbarEvents.tryEmit("Can't use that folder") }
+    }
+
+    /** False when there is no usable folder, so the caller should ask where to save. */
+    suspend fun saveToExportFolder(extension: String): Boolean {
+        val folder = uiState.value.preferences.exportFolder
+        if (folder.isBlank()) return false
+        val project = _project.value
+        val text = when (extension) {
+            "lrc" -> LrcExporter.export(project)
+            "json" -> Json { prettyPrint = true; encodeDefaults = true }.encodeToString(LyricProject.serializer(), project)
+            else -> TtmlExporter.export(project, uiState.value.preferences.instrumentalTags)
+        }
+        val name = LinkFetch.fileName(project.metadata.title.ifBlank { "syncyy_lyrics" }, "x.$extension")
+        val saved = ExportFolder.write(getApplication(), Uri.parse(folder), name, text).isSuccess
+        _snackbarEvents.tryEmit(if (saved) "Saved $name" else "Couldn't use your export folder, pick a spot")
+        return saved
     }
 
     fun exportLrc(uri: Uri) {

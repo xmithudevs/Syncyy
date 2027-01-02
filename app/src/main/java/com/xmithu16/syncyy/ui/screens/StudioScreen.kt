@@ -90,6 +90,7 @@ fun StudioScreen(
     onSetStampFilter: (Singer?) -> Unit,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
+    onSaveLyrics: () -> Unit,
     onOpenLinkFetch: (Rect) -> Unit,
     onAudioBoxPlaced: (Rect) -> Unit,
     modifier: Modifier = Modifier
@@ -204,7 +205,7 @@ fun StudioScreen(
             }
         }
 
-        if (state.player.isLoaded || state.project.isDuet) {
+        if (state.player.isLoaded || state.project.lines.isNotEmpty()) {
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -223,6 +224,9 @@ fun StudioScreen(
                             )
                         }
                     )
+                }
+                if (state.project.lines.isNotEmpty()) {
+                    FilterChip(selected = false, onClick = onSaveLyrics, label = { Text("Save lyrics") })
                 }
                 if (state.project.isDuet) {
                     listOf(null to "All", Singer.ONE to "Singer 1", Singer.TWO to "Singer 2", Singer.BOTH to "Both")

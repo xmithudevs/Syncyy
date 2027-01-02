@@ -67,6 +67,7 @@ fun SettingsScreen(
     onShiftTimings: (Long) -> Unit,
     onClearTimings: () -> Unit,
     onChooseBackupFolder: () -> Unit,
+    onChooseExportFolder: () -> Unit,
     onReplayIntro: () -> Unit,
     onShowWhatsNew: () -> Unit,
     onClose: () -> Unit
@@ -192,6 +193,25 @@ fun SettingsScreen(
                     }
                     SliderRow("Lyric size", "${(prefs.karaokeTextScale * 100).roundToInt()}%", prefs.karaokeTextScale, 0.7f..1.5f) { v ->
                         onUpdate { it.copy(karaokeTextScale = v) }
+                    }
+                }
+
+                SectionCard("Export folder") {
+                    val place = android.net.Uri.decode(prefs.exportFolder).substringAfterLast(':')
+                    Text(
+                        if (prefs.exportFolder.isBlank()) {
+                            "Not set. You choose where to save each time."
+                        } else {
+                            "Saving to ${place.ifBlank { "the top of your storage" }}. A file with the same name is replaced."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant
+                    )
+                    Button(onClick = onChooseExportFolder) {
+                        Text(if (prefs.exportFolder.isBlank()) "Choose folder" else "Change folder")
+                    }
+                    if (prefs.exportFolder.isNotBlank()) {
+                        TextButton(onClick = { onUpdate { it.copy(exportFolder = "") } }) { Text("Ask me every time") }
                     }
                 }
 
