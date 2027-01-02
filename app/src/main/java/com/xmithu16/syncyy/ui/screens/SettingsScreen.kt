@@ -181,8 +181,11 @@ fun SettingsScreen(
                 }
 
                 SectionCard("Karaoke") {
-                    SwitchRow("Glow style (beta)", "Glowing words, blurred inactive lines (Android 12+)", prefs.appleMusicBetaStyle) { on ->
+                    SwitchRow("Glow style (beta)", "Glow around the word being sung", prefs.appleMusicBetaStyle) { on ->
                         onUpdate { it.copy(appleMusicBetaStyle = on) }
+                    }
+                    SwitchRow("Blur other lines", "Only the line being sung stays sharp (Android 12+)", prefs.blurInactiveLines) { on ->
+                        onUpdate { it.copy(blurInactiveLines = on) }
                     }
                     SliderRow("Lyric size", "${(prefs.karaokeTextScale * 100).roundToInt()}%", prefs.karaokeTextScale, 0.7f..1.5f) { v ->
                         onUpdate { it.copy(karaokeTextScale = v) }

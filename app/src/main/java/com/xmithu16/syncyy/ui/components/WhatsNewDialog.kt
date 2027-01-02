@@ -14,8 +14,9 @@ import androidx.compose.ui.unit.dp
 
 // Keep these in everyday words
 private val NEWS = listOf(
-    "A whole new look" to "Syncyy now looks and feels like an Apple app, with a new font, colors and grouped settings.",
-    "Bouncy buttons" to "Everything you tap squishes and springs back. Switches, sliders and pop-ups are new too."
+    "Smoother karaoke" to "Lines now slide up one after another, and light sweeps across each word as it is sung.",
+    "Blur is your choice" to "Other lines stay sharp. Turn on \"Blur other lines\" in Settings if you like the blur.",
+    "A whole new look" to "Syncyy looks and feels like an Apple app, with bouncy buttons."
 )
 
 @Composable

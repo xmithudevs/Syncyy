@@ -74,7 +74,8 @@ data class SyncyyPreferences(
     val showWordTimes: Boolean = true,
     val cobaltServer: String = "",
     val cobaltKey: String = "",
-    val youtubeKey: String = ""
+    val youtubeKey: String = "",
+    val blurInactiveLines: Boolean = false
 )
 
 class ProjectRepository(private val context: Context) {
@@ -118,6 +119,7 @@ class ProjectRepository(private val context: Context) {
         val COBALT_SERVER = stringPreferencesKey("cobalt_server")
         val COBALT_KEY = stringPreferencesKey("cobalt_key")
         val YOUTUBE_KEY = stringPreferencesKey("youtube_key")
+        val BLUR_LINES = booleanPreferencesKey("blur_inactive_lines")
     }
 
     private inline fun <reified T : Enum<T>> enumOr(name: String?, fallback: T): T =
@@ -152,7 +154,8 @@ class ProjectRepository(private val context: Context) {
             showWordTimes = prefs[Keys.SHOW_WORD_TIMES] ?: d.showWordTimes,
             cobaltServer = prefs[Keys.COBALT_SERVER] ?: "",
             cobaltKey = prefs[Keys.COBALT_KEY] ?: "",
-            youtubeKey = prefs[Keys.YOUTUBE_KEY] ?: ""
+            youtubeKey = prefs[Keys.YOUTUBE_KEY] ?: "",
+            blurInactiveLines = prefs[Keys.BLUR_LINES] ?: false
         )
     }
 
@@ -187,6 +190,7 @@ class ProjectRepository(private val context: Context) {
             prefs[Keys.COBALT_SERVER] = next.cobaltServer.trim()
             prefs[Keys.COBALT_KEY] = next.cobaltKey.trim()
             prefs[Keys.YOUTUBE_KEY] = next.youtubeKey.trim()
+            prefs[Keys.BLUR_LINES] = next.blurInactiveLines
         }
     }
 

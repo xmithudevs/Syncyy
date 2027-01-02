@@ -1,5 +1,16 @@
 package com.xmithu16.syncyy.ui.screens
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -53,6 +64,12 @@ import com.xmithu16.syncyy.ui.SyncyyUiState
 import com.xmithu16.syncyy.ui.TakeState
 import com.xmithu16.syncyy.ui.theme.TabularMonoStyle
 
+private const val STAGGER_MS = 45f
+private const val SLIDE_MS = 520f
+private const val CASCADE_MS = SLIDE_MS + 7 * STAGGER_MS
+private const val SOFT_EDGE = 0.25f
+private val SlideEasing = CubicBezierEasing(0.25f, 1f, 0.35f, 1f)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun KaraokePreviewScreen(
@@ -69,16 +86,32 @@ fun KaraokePreviewScreen(
     val pos = state.player.positionMs
     val textScale = state.preferences.karaokeTextScale
     val glow = state.preferences.appleMusicBetaStyle
+    val blurOthers = state.preferences.blurInactiveLines
     val duet = state.project.isDuet
     val meta = state.project.metadata
+
+    // Apple Music style: the new line moves up first and the ones below follow one by one
+    val anchorPx = with(LocalDensity.current) { 56.dp.roundToPx() }
+    val clock = remember { Animatable(CASCADE_MS) }
+    var shift by remember { mutableFloatStateOf(0f) }
+    var pivot by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(state.activePlaybackLineId) {
         val activeId = state.activePlaybackLineId ?: return@LaunchedEffect
         val idx = lines.indexOfFirst { it.id == activeId }
-        if (idx >= 0) {
-            listState.animateScrollToItem(
-                index = (idx - 1).coerceAtLeast(0)
-            )
+        if (idx < 0) return@LaunchedEffect
+        val item = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == idx }
+        if (item == null) {
+            // A big jump, such as a seek, just scrolls there
+            shift = 0f
+            listState.animateScrollToItem(idx, -anchorPx)
+        } else {
+            val distance = (item.offset - anchorPx).toFloat()
+            pivot = idx
+            clock.snapTo(0f)
+            shift = distance
+            shift = listState.scrollBy(distance)
+            clock.animateTo(CASCADE_MS, tween(CASCADE_MS.toInt(), easing = LinearEasing))
         }
     }
 
@@ -165,7 +198,7 @@ fun KaraokePreviewScreen(
                         start = 22.dp,
                         end = 22.dp,
                         top = 24.dp,
-                        bottom = 200.dp
+                        bottom = 420.dp
                     ),
                     verticalArrangement = Arrangement.spacedBy(22.dp),
                     modifier = Modifier.fillMaxSize()
@@ -173,13 +206,13 @@ fun KaraokePreviewScreen(
                     itemsIndexed(
                         items = lines,
                         key = { _, line -> line.id }
-                    ) { _, line ->
+                    ) { index, line ->
                         val lineTiming = state.balancedTimings[line.id]
                         val isActiveLine = line.id in state.activeLineIds
                         val isPastLine = lineTiming != null && pos > lineTiming.endMs
 
                         val lineScale by animateFloatAsState(
-                            targetValue = if (isActiveLine) 1.03f else 0.97f,
+                            targetValue = if (isActiveLine) 1f else 0.93f,
                             animationSpec = spring(dampingRatio = 0.8f, stiffness = 320f),
                             label = "KaraokeLineScale"
                         )
@@ -207,8 +240,21 @@ fun KaraokePreviewScreen(
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .then(if (glow && !isActiveLine) Modifier.blur(2.dp) else Modifier)
                                 .graphicsLayer {
+                                    val step = (index - pivot + 1).coerceIn(0, 7)
+                                    val t = ((clock.value - step * STAGGER_MS) / SLIDE_MS).coerceIn(0f, 1f)
+                                    translationY = shift * (1f - SlideEasing.transform(t))
+                                }
+                                .then(if (blurOthers && !isActiveLine) Modifier.blur(2.dp) else Modifier)
+                                .graphicsLayer {
+                                    transformOrigin = TransformOrigin(
+                                        when (singer) {
+                                            Singer.ONE -> 0f
+                                            Singer.TWO -> 1f
+                                            Singer.BOTH -> 0.5f
+                                        },
+                                        0.5f
+                                    )
                                     scaleX = lineScale
                                     scaleY = lineScale
                                     alpha = lineAlpha
@@ -280,25 +326,36 @@ fun KaraokePreviewScreen(
                                             }
                                         }
                                         val isWordActive = wt != null && pos in wt.beginMs..wt.endMs
-                                        val wordColor = when {
-                                            isWordActive -> accent
-                                            wordProgress >= 1f && isActiveLine -> MaterialTheme.colorScheme.onBackground
-                                            isActiveLine -> MaterialTheme.colorScheme.onBackground.copy(alpha = 0.52f)
-                                            else -> MaterialTheme.colorScheme.onSurface
-                                        }
+                                        val sung = MaterialTheme.colorScheme.onBackground
+                                        val waiting = sung.copy(alpha = 0.38f)
+                                        val wordColor = if (isActiveLine) waiting else MaterialTheme.colorScheme.onSurface
                                         val wordLift by animateFloatAsState(
                                             targetValue = if (isWordActive) -2.5f else 0f,
                                             label = "WordLift"
                                         )
+
+                                        // The light slides across the word as it is sung
+                                        val sweep = if (isActiveLine) {
+                                            val edge = wordProgress * (1f + SOFT_EDGE) - SOFT_EDGE
+                                            Brush.horizontalGradient(
+                                                0f to sung,
+                                                edge.coerceIn(0f, 1f) to sung,
+                                                (edge + SOFT_EDGE).coerceIn(0f, 1f) to waiting,
+                                                1f to waiting
+                                            )
+                                        } else {
+                                            null
+                                        }
+                                        val shadow = if (glow && isWordActive) Shadow(accent, blurRadius = 28f) else null
 
                                         Text(
                                             text = word.text,
                                             fontSize = fontSize,
                                             lineHeight = fontSize * 1.25f,
                                             fontWeight = FontWeight.Bold,
-                                            color = wordColor,
-                                            style = if (glow && isWordActive) {
-                                                TextStyle(shadow = Shadow(accent, blurRadius = 28f))
+                                            color = if (sweep == null) wordColor else Color.Unspecified,
+                                            style = if (sweep != null) {
+                                                TextStyle(brush = sweep, shadow = shadow)
                                             } else {
                                                 TextStyle.Default
                                             },
